@@ -82,9 +82,21 @@ export function TaskDetailModal({
     return () => { active = false }
   }, [taskId])
 
+  const showingPlaceholder = loading || !!error || !task
+
+  // Placeholder (loading/error) has no TaskFormModal to handle Esc, so handle it here.
+  useEffect(() => {
+    if (!taskId || !showingPlaceholder) return
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [taskId, showingPlaceholder, onClose])
+
   if (!taskId) return null
 
-  if (loading || error || !task) {
+  if (showingPlaceholder) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 py-6" onClick={onClose}>
         <div className="w-full max-w-7xl rounded-2xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>

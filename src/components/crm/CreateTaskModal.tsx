@@ -272,6 +272,19 @@ export function TaskFormModal({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [openDropdown])
 
+  // Esc closes an open dropdown first, then goes through the same close guard as the X button.
+  const handleCloseRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!open) return
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      if (openDropdown) setOpenDropdown(null)
+      else handleCloseRef.current()
+    }
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [open, openDropdown])
+
   if (!open) return null
 
   // Re-fetches the full task detail (comments, history, attachments) and
@@ -462,6 +475,7 @@ export function TaskFormModal({
     if (showDeleteConfirm) { setShowDeleteConfirm(false); return }
     if (isDirty) { setShowDiscardConfirm(true) } else { onClose() }
   }
+  handleCloseRef.current = handleClose
 
   const displayLinkedEntity = linkedEntity ?? (task ? linkedEntityFromTask(task) : undefined)
   const actionLabel = mode === 'edit' ? 'Save changes' : 'Create Task'
