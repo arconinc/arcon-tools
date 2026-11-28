@@ -14,6 +14,7 @@ interface TagPickerProps {
   allTags?: CrmTagOption[] // if provided, won't fetch
   disabled?: boolean
   placeholder?: string
+  allowCreate?: boolean
 }
 
 // Palette for auto-assigning colors to new tags (cycles if exhausted)
@@ -30,7 +31,7 @@ function nextColor() {
   return c
 }
 
-export default function TagPicker({ value, onChange, allTags: propTags, disabled, placeholder }: TagPickerProps) {
+export default function TagPicker({ value, onChange, allTags: propTags, disabled, placeholder, allowCreate = true }: TagPickerProps) {
   const [allTags, setAllTags] = useState<CrmTagOption[]>(propTags ?? [])
   const [input, setInput] = useState('')
   const [open, setOpen] = useState(false)
@@ -130,7 +131,7 @@ export default function TagPicker({ value, onChange, allTags: propTags, disabled
             onChange={(e) => { setInput(e.target.value); setOpen(true) }}
             onFocus={() => setOpen(true)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); if (input.trim() && !exactMatch) createTag() }
+              if (e.key === 'Enter') { e.preventDefault(); if (allowCreate && input.trim() && !exactMatch) createTag() }
               if (e.key === 'Escape') { setOpen(false); setInput('') }
             }}
             placeholder={selectedTags.length === 0 ? (placeholder ?? 'Add tags…') : ''}
@@ -155,7 +156,7 @@ export default function TagPicker({ value, onChange, allTags: propTags, disabled
               <span className="text-sm text-slate-700">{tag.name}</span>
             </button>
           ))}
-          {input.trim() && !exactMatch && (
+          {allowCreate && input.trim() && !exactMatch && (
             <button
               type="button"
               onClick={createTag}

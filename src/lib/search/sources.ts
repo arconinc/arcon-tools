@@ -137,6 +137,7 @@ export const SEARCH_SOURCES: SearchSource[] = [
       const { data } = await admin
         .from('crm_vendors')
         .select('id, name, product_line, specialty')
+        .is('deleted_at', null)
         .ilike('name', ilikePattern(term))
         .limit(LIMIT)
       return (data ?? []).map(v => ({

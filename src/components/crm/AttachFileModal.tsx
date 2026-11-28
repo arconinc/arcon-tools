@@ -11,12 +11,15 @@ export function AttachFileModal({
   onClose,
   uploadUrl,
   onAttached,
+  uploadEndpoint,
 }: {
   open: boolean
   onClose: () => void
   /** POST endpoint that persists { label, url } and returns the created file row. */
   uploadUrl: string
   onAttached: (file: AttachedFile) => void
+  /** Overrides where the file bytes go, e.g. a private bucket. */
+  uploadEndpoint?: string
 }) {
   const [label, setLabel] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -38,7 +41,7 @@ export function AttachFileModal({
     setUploading(true)
     setError(null)
     try {
-      const uploaded = await uploadAttachment(file).catch((err: Error) => { setError(err.message ?? 'Upload failed'); return null })
+      const uploaded = await uploadAttachment(file, uploadEndpoint).catch((err: Error) => { setError(err.message ?? 'Upload failed'); return null })
       if (!uploaded) return
 
       const saveRes = await fetch(uploadUrl, {

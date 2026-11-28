@@ -31,6 +31,7 @@ type ContactDetail = {
   products_purchased: string | null; organization_website: string | null
   arcon_salesperson: string | null; contact_owner: string | null; tags: TagOption[]
   customer_id: string | null; vendor_id: string | null
+  rep_type: 'inside' | 'outside' | null
   department: string | null
   created_by: string; created_at: string; updated_at: string
   customer: { id: string; name: string; website: string | null } | null
@@ -126,10 +127,12 @@ export default function ContactDetailPage() {
   const [createForm, setCreateForm] = useState({
     first_name: '', last_name: '', title: '', email: '', phone: '',
     type_of_contact: 'Customer',
+    rep_type: '',
     customer_id: searchParams?.get('customer_id') ?? '',
     vendor_id: searchParams?.get('vendor_id') ?? '',
   })
   const [creating, setCreating] = useState(false)
+  const [createVendorName, setCreateVendorName] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -222,6 +225,7 @@ export default function ContactDetailPage() {
           type_of_contact: createForm.type_of_contact,
           customer_id: createForm.customer_id || null,
           vendor_id: createForm.vendor_id || null,
+          rep_type: createForm.vendor_id ? createForm.rep_type || null : null,
         }),
       })
       const data = await res.json()
@@ -290,10 +294,21 @@ export default function ContactDetailPage() {
             apiPath="/api/marketing/vendors"
             resultsKey="vendors"
             value={createForm.vendor_id || null}
-            displayName={null}
-            onSelect={(id) => setCreateForm((p) => ({ ...p, vendor_id: id ?? '' }))}
+            displayName={createVendorName}
+            onSelect={(id, name) => { setCreateForm((p) => ({ ...p, vendor_id: id ?? '' })); setCreateVendorName(name) }}
             placeholder="Search suppliers…"
           />
+          {createForm.vendor_id && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-0.5">Sales Rep Type</label>
+              <select value={createForm.rep_type} onChange={(e) => setCreateForm((p) => ({ ...p, rep_type: e.target.value }))}
+                className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                <option value="">— None —</option>
+                <option value="outside">Outside sales rep</option>
+                <option value="inside">Inside sales rep</option>
+              </select>
+            </div>
+          )}
           <div className="flex gap-3 pt-1">
             <button type="submit" disabled={creating}
               className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-xl disabled:opacity-60 transition-colors">
@@ -451,6 +466,7 @@ export default function ContactDetailPage() {
                   <>
                     <Field label="Title / Role" value={contact.title} />
                     <Field label="Type of Contact" value={contact.type_of_contact} />
+                    {contact.vendor_id && <Field label="Sales Rep Type" value={contact.rep_type === 'inside' ? 'Inside sales rep' : contact.rep_type === 'outside' ? 'Outside sales rep' : null} />}
                     <Field label="Department" value={contact.department} />
                     <Field label="Industry" value={contact.industry} />
                     <Field label="Primary Email" value={contact.email} email />
@@ -592,6 +608,17 @@ export default function ContactDetailPage() {
                         onSelect={(id, name) => { handleEditChange('vendor_id', id ?? ''); setEditVendorName(name) }}
                         placeholder="Search suppliers…"
                       />
+                      {ef.vendor_id && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-0.5">Sales Rep Type</label>
+                          <select value={(ef.rep_type as string) ?? ''} onChange={(e) => handleEditChange('rep_type', e.target.value)}
+                            className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                            <option value="">— None —</option>
+                            <option value="outside">Outside sales rep</option>
+                            <option value="inside">Inside sales rep</option>
+                          </select>
+                        </div>
+                      )}
                       <div className="col-span-2">
                         <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-0.5">Description</label>
                         <textarea rows={3} value={(ef.description as string) ?? ''} onChange={(e) => handleEditChange('description', e.target.value)}

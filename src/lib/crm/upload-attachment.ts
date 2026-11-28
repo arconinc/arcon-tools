@@ -5,8 +5,8 @@ export interface UploadedAttachment {
   mime_type: string | null
 }
 
-export async function uploadAttachment(file: File): Promise<UploadedAttachment> {
-  const metaRes = await fetch('/api/marketing/upload', {
+export async function uploadAttachment(file: File, endpoint = '/api/marketing/upload'): Promise<UploadedAttachment> {
+  const metaRes = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fileName: file.name, fileSize: file.size, mimeType: file.type }),

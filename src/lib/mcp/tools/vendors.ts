@@ -21,6 +21,7 @@ export function registerVendorTools(server: McpServer, _user: McpUser) {
       let q = createAdminClient()
         .from('crm_vendors')
         .select(VENDOR_FIELDS)
+        .is('deleted_at', null)
         .order('name', { ascending: true })
         .limit(args.limit ?? 20)
 
@@ -43,7 +44,7 @@ export function registerVendorTools(server: McpServer, _user: McpUser) {
     async ({ id }) => {
       const admin = createAdminClient()
       const [vendorRes, contactsRes, tasksRes] = await Promise.all([
-        admin.from('crm_vendors').select(VENDOR_FIELDS).eq('id', id).maybeSingle(),
+        admin.from('crm_vendors').select(VENDOR_FIELDS).eq('id', id).is('deleted_at', null).maybeSingle(),
         admin.from('crm_contacts').select(CONTACT_FIELDS).eq('vendor_id', id).is('deleted_at', null).order('last_name'),
         admin
           .from('crm_tasks')

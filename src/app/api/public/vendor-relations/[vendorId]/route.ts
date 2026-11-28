@@ -13,6 +13,7 @@ export async function GET(_req: Request, { params }: Params) {
     .from('crm_vendors')
     .select('id, name, phone, website')
     .eq('id', vendorId)
+    .is('deleted_at', null)
     .single()
 
   if (vendorError || !vendor) {

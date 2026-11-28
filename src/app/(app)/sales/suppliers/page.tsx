@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { DataTable, type DataTableColumn, FilterPillGroup, type FilterPillOption, MultiSelect, type MultiSelectOption } from '@/components/ui'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { isShowcaseTag } from '@/lib/crm/suppliers'
 
 const PAGE_SIZE = 50
 
@@ -14,9 +15,9 @@ type VendorListItem = {
   name: string
   phone: string | null
   website: string | null
-  product_line: string | null
-  specialty: string | null
   premier_group_member: boolean
+  preferred_supplier: boolean
+  product_offerings: string[]
   logo_url: string | null
   tags: TagOption[]
   updated_at: string
@@ -57,9 +58,11 @@ export default function VendorsPage() {
   const [tagFilter, setTagFilter] = useState<string[]>([])
   const [premierFilter, setPremierFilter] = useState<PremierFilter>('')
   const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
+    fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d.filter(isShowcaseTag)) })
   }, [])
 
   const fetchVendors = useCallback(async (currentPage: number) => {
@@ -81,6 +84,8 @@ export default function VendorsPage() {
   }, [search, tagFilter, premierFilter])
 
   useEffect(() => { setPage(1) }, [search, tagFilter, premierFilter])
+  // Never delete something that is no longer on screen.
+  useEffect(() => { setSelected(new Set()) }, [search, tagFilter, premierFilter, page])
 
   useEffect(() => {
     const t = setTimeout(() => fetchVendors(page), 300)
@@ -88,7 +93,49 @@ export default function VendorsPage() {
   }, [fetchVendors, page])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+
+  async function deleteSelected() {
+    const names = vendors.filter((v) => selected.has(v.id)).map((v) => v.name)
+    const preview = names.slice(0, 10).join('\n') + (names.length > 10 ? `\n…and ${names.length - 10} more` : '')
+    if (!confirm(`Delete ${names.length} supplier${names.length === 1 ? '' : 's'}?\n\n${preview}`)) return
+    setDeleting(true)
+    try {
+      const res = await fetch('/api/marketing/vendors/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [...selected] }),
+      })
+      if (!res.ok) { alert('Delete failed'); return }
+      setSelected(new Set())
+      await fetchVendors(page)
+    } finally { setDeleting(false) }
+  }
   const vendorColumns: DataTableColumn<VendorListItem>[] = [
+    {
+      key: 'select',
+      header: '',
+      render: (v) => (
+        <input
+          type="checkbox"
+          aria-label={`Select ${v.name}`}
+          checked={selected.has(v.id)}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onChange={() => toggle(v.id)}
+          className="h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-400"
+        />
+      ),
+      className: 'w-10 pr-1',
+      skeletonWidth: '16px',
+    },
     {
       key: 'logo',
       header: '',
@@ -115,10 +162,10 @@ export default function VendorsPage() {
       skeletonWidth: '55%',
     },
     {
-      key: 'product_line',
-      header: 'Product Line',
-      render: (v) => <span className="text-slate-600">{v.product_line ?? '—'}</span>,
-      sortValue: (v) => v.product_line ?? '',
+      key: 'product_offerings',
+      header: 'Product Offerings',
+      render: (v) => <span className="text-slate-600">{v.product_offerings?.length ? v.product_offerings.join(', ') : '—'}</span>,
+      sortValue: (v) => v.product_offerings?.join(', ') ?? '',
       className: 'hidden md:table-cell',
     },
     {
@@ -130,11 +177,11 @@ export default function VendorsPage() {
     },
     {
       key: 'tags',
-      header: 'Tags',
+      header: 'Showcase',
       render: (v) => (
         <div className="flex flex-wrap gap-1">
-          {v.tags.length > 0
-            ? v.tags.map((t) => (
+          {v.tags.some(isShowcaseTag)
+            ? v.tags.filter(isShowcaseTag).map((t) => (
                 <span key={t.id} className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ backgroundColor: t.color }}>
                   {t.name}
                 </span>
@@ -143,7 +190,7 @@ export default function VendorsPage() {
           }
         </div>
       ),
-      sortValue: (v) => v.tags.map((tag) => tag.name).join(', '),
+      sortValue: (v) => v.tags.filter(isShowcaseTag).map((tag) => tag.name).join(', '),
       className: 'hidden lg:table-cell',
     },
     {
@@ -157,6 +204,15 @@ export default function VendorsPage() {
         )
         : <span className="text-slate-400">—</span>,
       sortValue: (v) => v.website ?? '',
+      className: 'hidden lg:table-cell',
+    },
+    {
+      key: 'preferred',
+      header: 'Preferred',
+      render: (v) => v.preferred_supplier
+        ? <span className="inline-flex items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-xs font-bold text-purple-700">Preferred</span>
+        : <span className="text-slate-400">—</span>,
+      sortValue: (v) => v.preferred_supplier,
       className: 'hidden lg:table-cell',
     },
     {
@@ -175,7 +231,26 @@ export default function VendorsPage() {
       <PageHeader title="Suppliers" subtitle="Supplier organizations and partners" bg="/crm_bg.png" />
 
       <div className="w-full px-6 py-8">
-        <div className="flex items-center justify-end mb-6">
+        <div className="flex items-center justify-end gap-2 mb-6">
+          {vendors.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelected(selected.size === vendors.length ? new Set() : new Set(vendors.map((v) => v.id)))}
+              className="mr-auto text-sm font-medium text-purple-700 hover:underline"
+            >
+              {selected.size === vendors.length ? 'Clear selection' : 'Select all on this page'}
+            </button>
+          )}
+          {selected.size > 0 && (
+            <button
+              type="button"
+              onClick={deleteSelected}
+              disabled={deleting}
+              className="px-4 py-2 border border-red-200 text-red-700 text-sm font-semibold rounded-xl hover:bg-red-50 disabled:opacity-60"
+            >
+              {deleting ? 'Deleting…' : `Delete ${selected.size}`}
+            </button>
+          )}
           <button
             onClick={() => router.push('/sales/suppliers/new')}
             className="flex items-center gap-2 px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-xl transition-colors"
@@ -200,8 +275,8 @@ export default function VendorsPage() {
                 options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
                 value={tagFilter}
                 onChange={setTagFilter}
-                placeholder="All Tags"
-                label="Filter by tag"
+                placeholder="All Showcases"
+                label="Filter by showcase"
               />
             )}
             <div className="relative">

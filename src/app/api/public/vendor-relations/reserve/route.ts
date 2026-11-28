@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     .from('crm_vendors')
     .select('id, name')
     .eq('id', vendorId)
+    .is('deleted_at', null)
     .single()
 
   if (vendorError || !vendor) {

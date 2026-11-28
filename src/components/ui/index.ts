@@ -9,3 +9,4 @@ export { FilterPill, FilterPillGroup, type FilterPillColor, type FilterPillOptio
 export { ConfirmButton, type ConfirmButtonProps } from './ConfirmButton'
 export { MultiSelect, type MultiSelectOption } from './MultiSelect'
 export { toast, Toaster } from './Toast'
+export { Toggle } from './Toggle'

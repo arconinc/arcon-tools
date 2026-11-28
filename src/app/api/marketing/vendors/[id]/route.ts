@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
-import { unauthorized, forbidden, notFound, serverError, ok } from '@/lib/api/respond'
+import { unauthorized, notFound, serverError, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { setEntityTags } from '@/lib/crm/tags'
 import { withAssigneeNames } from '@/lib/crm/task-enrich'
@@ -18,12 +18,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .from('crm_vendors')
     .select('*')
     .eq('id', id)
+    .is('deleted_at', null)
     .single()
 
   if (error || !vendor) return notFound('Vendor not found')
 
   const [contactsRes, filesRes, tasksRes, createdByUserRes, entityTagsRes] = await Promise.all([
-    adminClient.from('crm_contacts').select('id, first_name, last_name, title, email, phone, type_of_contact, created_at').eq('vendor_id', id).is('deleted_at', null).order('last_name'),
+    adminClient.from('crm_contacts').select('id, first_name, last_name, title, email, phone, type_of_contact, rep_type, created_at').eq('vendor_id', id).is('deleted_at', null).order('last_name'),
     adminClient.from('crm_files').select('id, label, url, created_at').eq('vendor_id', id).order('created_at', { ascending: false }),
     adminClient
       .from('crm_tasks')
@@ -67,7 +68,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params
   const body = await req.json()
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'contacts', 'files', 'tasks', 'created_by_user', 'brand_data'])
+  const updates = stripReadOnly(rest, ['tags', 'contacts', 'files', 'tasks', 'created_by_user', 'brand_data', 'deleted_at'])
 
   const adminClient = createAdminClient()
 
@@ -80,6 +81,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .from('crm_vendors')
     .update({ ...updates, updated_at: new Date().toISOString() })
     .eq('id', id)
+    .is('deleted_at', null)
     .select()
     .single()
 
@@ -87,15 +89,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return ok(data)
 }
 
-// DELETE /api/marketing/vendors/[id] — admin only
+// DELETE /api/marketing/vendors/[id] — soft delete, open to every signed-in user (supplier cleanup)
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const appUser = await requireUser()
   if (!appUser) return unauthorized()
-  if (!appUser.is_admin) return forbidden()
 
   const { id } = await params
   const adminClient = createAdminClient()
-  const { error } = await adminClient.from('crm_vendors').delete().eq('id', id)
+  const { error } = await adminClient
+    .from('crm_vendors')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id)
 
   if (error) return serverError(error.message)
   return ok({ ok: true })

@@ -5,6 +5,7 @@ import { dispatchNotification } from '@/lib/notifications/dispatch'
 import { supplierAddedToAturian } from '@/lib/notifications/registry'
 import { resolveAturianAssignee } from '@/lib/crm/aturian-assignees'
 import { getTeamIdByKey } from '@/lib/team-assignment'
+import { applyVendorFilters } from '@/lib/crm/suppliers'
 
 // GET /api/marketing/vendors?search=&tag_id=&page=1&limit=50
 export async function GET(req: NextRequest) {
@@ -16,6 +17,8 @@ export async function GET(req: NextRequest) {
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
   const specialty = searchParams.get('specialty')?.trim()
   const productLine = searchParams.get('product_line')?.trim()
+  const offering = searchParams.get('offering')?.trim()
+  const premier = searchParams.get('premier') === 'true'
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -34,20 +37,15 @@ export async function GET(req: NextRequest) {
     if (tagFilterIds.length === 0) return NextResponse.json({ vendors: [], total: 0, page, limit })
   }
 
-  const applyFilters = (q: any) => {
-    if (search) q = q.ilike('name', `%${search}%`)
-    if (specialty) q = q.eq('specialty', specialty)
-    if (productLine) q = q.eq('product_line', productLine)
-    if (tagFilterIds) q = q.in('id', tagFilterIds)
-    return q
-  }
+  const filters = { search, specialty, productLine, offering, premier, ids: tagFilterIds }
+  const applyFilters = <Q,>(q: Q) => applyVendorFilters(q, filters)
 
   const [countRes, dataRes] = await Promise.all([
     applyFilters(adminClient.from('crm_vendors').select('*', { count: 'exact', head: true })),
     applyFilters(
       adminClient
         .from('crm_vendors')
-        .select('id, name, phone, website, product_line, specialty, premier_group_member, logo_url, created_at, updated_at')
+        .select('id, name, phone, website, product_line, specialty, premier_group_member, preferred_supplier, product_offerings, logo_url, created_at, updated_at')
         .order('name')
     ).range(from, to),
   ])
@@ -86,7 +84,7 @@ export async function POST(req: NextRequest) {
   const { name, tag_ids, tags: _tags, add_to_aturian, ...rest } = body
   if (!name?.trim()) return NextResponse.json({ error: 'Name is required' }, { status: 400 })
 
-  const { id: _id, created_at: _ca, updated_at: _ua, created_by: _cb, ...safeRest } = rest
+  const { id: _id, created_at: _ca, updated_at: _ua, created_by: _cb, deleted_at: _da, ...safeRest } = rest
 
   const adminClient = createAdminClient()
   const { data, error } = await adminClient

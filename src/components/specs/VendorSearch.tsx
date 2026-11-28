@@ -14,7 +14,7 @@ interface VendorSearchProps {
 }
 
 /**
- * Search-and-select for crm_vendors filtered to specialty=Promo.
+ * Search-and-select for crm_vendors filtered to the "Promotional Products" offering.
  * Shows a searchable dropdown when no vendor is selected, and a
  * dismissible pill when one is chosen.
  */
@@ -38,7 +38,7 @@ export function VendorSearch({
     setLoading(true)
     const t = setTimeout(async () => {
       const res = await fetch(
-        `/api/marketing/vendors?search=${encodeURIComponent(query)}&product_line=Promo&limit=20`
+        `/api/marketing/vendors?search=${encodeURIComponent(query)}&offering=Promotional%20Products&limit=20`
       )
       const data = await res.json()
       setResults(Array.isArray(data.vendors) ? data.vendors : [])

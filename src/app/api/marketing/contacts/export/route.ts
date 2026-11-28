@@ -5,7 +5,7 @@ import { unauthorized, badRequest, serverError } from '@/lib/api/respond'
 
 const CONTACT_COLS = [
   'first_name', 'last_name', 'salutation', 'title', 'department', 'email', 'phone', 'mobile_phone', 'home_phone',
-  'other_phone', 'fax', 'assistant_name', 'assistant_phone', 'linkedin', 'type_of_contact', 'industry',
+  'other_phone', 'fax', 'assistant_name', 'assistant_phone', 'linkedin', 'type_of_contact', 'rep_type', 'industry',
   'products_purchased', 'organization_website', 'profile_segmentation', 'product_showcase_invite', 'email_opted_out',
   'mailing_address1', 'mailing_address2', 'mailing_city', 'mailing_state', 'mailing_zip', 'mailing_country',
   'other_address1', 'other_address2', 'other_city', 'other_state', 'other_zip', 'other_country',

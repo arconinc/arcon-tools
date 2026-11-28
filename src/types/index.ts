@@ -779,7 +779,19 @@ export interface CrmVendor {
   updated_at: string
   logo_url: string | null
   brand_data_id: string | null
+  asi_number: string | null
+  preferred_supplier: boolean
+  special_pricing: boolean
+  special_pricing_notes: string | null
+  product_offerings: string[]
+  product_offerings_other: string | null
+  rush_orders_accepted: boolean | null
+  spec_samples_available: boolean | null
+  spec_sample_parameters: string | null
+  deleted_at: string | null
 }
+
+export type CrmRepType = 'inside' | 'outside'
 
 export interface CrmContact {
   id: string
@@ -807,6 +819,7 @@ export interface CrmContact {
   description: string | null
   industry: string | null
   type_of_contact: CrmContactType
+  rep_type: CrmRepType | null
   products_purchased: string | null
   organization_website: string | null
   arcon_salesperson: string | null
