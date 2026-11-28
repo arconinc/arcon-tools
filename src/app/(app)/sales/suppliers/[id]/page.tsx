@@ -139,14 +139,14 @@ function VendorRelationsSignupLinkModal({ url, onClose }: { url: string; onClose
   )
 }
 
-function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+function Card({ title, children, action, className = '', cols = 'sm:grid-cols-2' }: { title: string; children: React.ReactNode; action?: React.ReactNode; className?: string; cols?: string }) {
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl">
+    <section className={`bg-white border border-slate-200 rounded-2xl ${className}`}>
       <div className="flex items-center justify-between gap-3 px-5 py-3 bg-slate-50 border-b border-slate-100 rounded-t-2xl">
         <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
         {action}
       </div>
-      <div className="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-3">{children}</div>
+      <div className={`px-5 py-4 grid grid-cols-1 ${cols} gap-3 content-start`}>{children}</div>
     </section>
   )
 }
@@ -172,7 +172,7 @@ export default function SupplierDetailPage() {
   const [signupLinkOpen, setSignupLinkOpen] = useState(false)
   const [aturianAssistSent, setAturianAssistSent] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
-  const [addRepType, setAddRepType] = useState<CrmRepType | null>(null)
+  const [addingRep, setAddingRep] = useState(false)
 
   useEffect(() => {
     if (isNew) return
@@ -295,9 +295,9 @@ export default function SupplierDetailPage() {
     }
     const href = !value ? null : opts.type === 'email' ? `mailto:${value}` : name === 'website' ? normalizeWebsite(value) : null
     return (
-      <div className={wide} key={name}>
+      <div className={`min-w-0 ${wide}`} key={name}>
         <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-0.5">{label}</div>
-        <div className="text-sm text-slate-800 flex items-center">
+        <div className="text-sm text-slate-800 flex items-center break-words [overflow-wrap:anywhere]">
           {!value ? <span className="text-slate-400">—</span>
             : href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-purple-700 hover:underline break-all">{value}</a>
               : <span className="whitespace-pre-wrap">{value}</span>}
@@ -314,7 +314,7 @@ export default function SupplierDetailPage() {
   function yesNo(name: string, label: string) {
     const value = current[name]
     return (
-      <label className="sm:col-span-2" key={name}>
+      <label key={name}>
         <span className={labelCls}>{label}</span>
         {editing ? (
           <select value={value === true ? 'yes' : value === false ? 'no' : ''} onChange={(e) => set(name, e.target.value === '' ? '' : e.target.value === 'yes')} className={inputCls + ' max-w-[12rem]'}>
@@ -323,7 +323,7 @@ export default function SupplierDetailPage() {
             <option value="no">No</option>
           </select>
         ) : (
-          <span className="block text-sm text-slate-800">{value === true ? 'Yes' : value === false ? 'No' : '—'}</span>
+          <span className={`inline-block text-sm ${value === true ? 'px-2.5 rounded-full bg-green-50 text-green-700 font-semibold' : 'text-slate-800'}`}>{value === true ? 'Yes' : value === false ? 'No' : '—'}</span>
         )}
       </label>
     )
@@ -333,6 +333,8 @@ export default function SupplierDetailPage() {
     return (
       <Card
         title={title}
+        cols={editing ? 'sm:grid-cols-2' : ''}
+        className={editing ? 'lg:col-span-2' : ''}
         action={editing && (
           <div className="flex items-center gap-3">
             {prefix === 'shipping' && (
@@ -342,12 +344,26 @@ export default function SupplierDetailPage() {
           </div>
         )}
       >
-        {field(`${prefix}_address1`, 'Address 1', { wide: true })}
-        {field(`${prefix}_address2`, 'Address 2', { wide: true })}
-        {field(`${prefix}_city`, 'City')}
-        {field(`${prefix}_state`, 'State')}
-        {field(`${prefix}_zip`, 'ZIP')}
-        {field(`${prefix}_country`, 'Country')}
+        {editing ? (
+          <>
+            {field(`${prefix}_address1`, 'Address 1', { wide: true })}
+            {field(`${prefix}_address2`, 'Address 2', { wide: true })}
+            {field(`${prefix}_city`, 'City')}
+            {field(`${prefix}_state`, 'State')}
+            {field(`${prefix}_zip`, 'ZIP')}
+            {field(`${prefix}_country`, 'Country')}
+          </>
+        ) : (
+          <div className="text-sm text-slate-800">
+            {[
+              current[`${prefix}_address1`],
+              current[`${prefix}_address2`],
+              [[current[`${prefix}_city`], current[`${prefix}_state`]].filter(Boolean).join(', '), current[`${prefix}_zip`]].filter(Boolean).join(' '),
+              current[`${prefix}_country`],
+            ].filter(Boolean).map((line, i) => <div key={i}>{line}</div>)}
+            {!ADDRESS_PARTS.some((p) => current[`${prefix}_${p}`]) && <span className="text-slate-400">—</span>}
+          </div>
+        )}
       </Card>
     )
   }
@@ -375,84 +391,95 @@ export default function SupplierDetailPage() {
     <form onSubmit={save} noValidate className="space-y-3">
       {formError && <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{formError}</div>}
 
-      <Card title="Organization Info">
-        {isNew ? (
-          <div className="sm:col-span-2">
-            <PlacesCompanyAutocomplete value={form.name} onChange={(v) => set('name', v)} onPlaceSelect={applyPlace} inputClassName={inputCls} labelClassName={labelCls} required />
+      <section className="bg-white border border-slate-200 rounded-2xl">
+        <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 rounded-t-2xl"><h2 className="text-sm font-semibold text-slate-700">Organization Info</h2></div>
+        <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3">
+          <div className="space-y-3 min-w-0">
+            {isNew ? (
+              <PlacesCompanyAutocomplete value={form.name} onChange={(v) => set('name', v)} onPlaceSelect={applyPlace} inputClassName={inputCls} labelClassName={labelCls} required />
+            ) : <div>{field('name', 'Supplier Name', { required: true })}</div>}
+            <div>{field('arcon_account_number', 'Arcon Account #', { copy: true })}</div>
+            <div>{field('website', 'Website', { required: true })}</div>
           </div>
-        ) : field('name', 'Supplier Name', { required: true })}
-        {field('asi_number', 'Supplier ASI #')}
-        {field('website', 'Supplier Website', { required: true })}
-        {field('arcon_account_number', 'Arcon Account # with Supplier', { copy: true })}
-        {field('phone', 'Corporate Phone', { type: 'tel' })}
-      </Card>
-
-      <Card title="Account Info">
-        <div className="sm:col-span-2 flex flex-wrap gap-5">
-          {toggle('premier_group_member', 'Premier Group')}
-          {toggle('preferred_supplier', 'Preferred Supplier')}
-          {toggle('special_pricing', 'Special Pricing')}
+          <div className="space-y-3 min-w-0">
+            <div>{field('asi_number', 'Supplier ASI #')}</div>
+            <div>{field('phone', 'Phone', { type: 'tel' })}</div>
+          </div>
+          <div className="space-y-3 min-w-0">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {toggle('premier_group_member', 'Premier Group')}
+              {toggle('preferred_supplier', 'Preferred Supplier')}
+              {toggle('special_pricing', 'Special Pricing')}
+            </div>
+            {current.special_pricing && <div>{field('special_pricing_notes', 'Special pricing details (e.g. EQP, free set ups)', { textarea: true })}</div>}
+            {!editing && (
+              <>
+                <div>
+                  <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-0.5">Product Offerings</div>
+                  <div className="text-sm text-slate-800">{offerings.length ? offerings.join(', ') : <span className="text-slate-400">—</span>}</div>
+                </div>
+                <div>{field('product_offerings_other', 'Other')}</div>
+              </>
+            )}
+          </div>
+          {editing && (
+            <fieldset className="md:col-span-3 border-t border-slate-100 pt-3">
+              <legend className={labelCls}>Product Offerings</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 mb-3">
+                {PRODUCT_OFFERINGS.map((option) => (
+                  <Toggle
+                    key={option}
+                    label={option}
+                    checked={offerings.includes(option)}
+                    onChange={(on) => set('product_offerings', on ? [...offerings, option] : offerings.filter((o) => o !== option))}
+                  />
+                ))}
+              </div>
+              {field('product_offerings_other', 'Other')}
+            </fieldset>
+          )}
         </div>
-        {current.special_pricing && field('special_pricing_notes', 'Special pricing details (e.g. EQP, free set ups)', { textarea: true, wide: true })}
-      </Card>
-
-      <Card title="Product Offerings">
-        {editing ? PRODUCT_OFFERINGS.map((option) => (
-          <Toggle
-            key={option}
-            label={option}
-            checked={offerings.includes(option)}
-            onChange={(on) => set('product_offerings', on ? [...offerings, option] : offerings.filter((o) => o !== option))}
-          />
-        )) : (
-          <div className="sm:col-span-2 text-sm text-slate-800">{offerings.length ? offerings.join(', ') : <span className="text-slate-400">—</span>}</div>
-        )}
-        {field('product_offerings_other', 'Other', { wide: true })}
-      </Card>
-
-      <Card title="Website Login">
-        {field('arcon_username', 'Website User Name', { copy: true })}
-        {field('arcon_password', 'Website Password', { copy: true })}
-      </Card>
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 rounded-b-2xl grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2 items-center">
+          <h3 className="text-sm font-semibold text-slate-700">Website Login</h3>
+          <div className="min-w-0">{field('arcon_username', 'Username', { copy: true })}</div>
+          <div className="min-w-0">{field('arcon_password', 'Password', { copy: true })}</div>
+        </div>
+      </section>
 
       {vendor ? (
-        <SupplierReps contacts={vendor.contacts} onAdd={setAddRepType} onTypeChange={setRepType} />
+        <SupplierReps contacts={vendor.contacts} onAdd={() => setAddingRep(true)} onTypeChange={setRepType} />
       ) : (
-        <Card title="Sales Reps">
+        <Card title="Contacts">
           <p className="sm:col-span-2 text-sm text-slate-500">Save the supplier first, then add its inside and outside sales reps.</p>
         </Card>
       )}
 
-      <Card title="Emails">
-        {field('customer_service_email', 'Customer Service Email', { type: 'email' })}
-        {field('orders_email', 'Email for Orders', { type: 'email' })}
-        {field('artwork_email', 'Email for Artwork', { type: 'email' })}
-        {field('samples_email', 'Email for Samples', { type: 'email' })}
-        {field('virtuals_email', 'Email for Virtuals', { type: 'email' })}
-      </Card>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+        <Card title="Email Destinations">
+          {field('customer_service_email', 'Customer Service', { type: 'email' })}
+          {field('orders_email', 'Orders', { type: 'email' })}
+          {field('artwork_email', 'Artwork', { type: 'email' })}
+          {field('samples_email', 'Samples', { type: 'email' })}
+          {field('virtuals_email', 'Virtuals', { type: 'email' })}
+        </Card>
 
-      <Card title="Rush Orders">
-        {yesNo('rush_orders_accepted', 'Rush Orders Accepted')}
-        {current.rush_orders_accepted === true && (
-          <>
-            {field('rush_order_email', 'Email for Rush Orders', { type: 'email' })}
-            {field('rush_art_email', 'Email for Rush Artwork', { type: 'email' })}
-            {field('rush_order_cutoff', 'Rush Order Parameters / Cut Offs', { textarea: true, wide: true })}
-          </>
-        )}
-      </Card>
+        <Card title="Rush Orders & Samples">
+          {yesNo('rush_orders_accepted', 'Rush Orders Accepted')}
+          {current.rush_orders_accepted === true && field('rush_art_email', 'Email for Rush Artwork', { type: 'email' })}
+          {current.rush_orders_accepted === true && field('rush_order_email', 'Email for Rush Orders', { type: 'email' })}
+          {yesNo('spec_samples_available', 'Spec Samples Available')}
+          {current.rush_orders_accepted === true && field('rush_order_cutoff', 'Rush Parameters / Cut Offs', { textarea: true })}
+          {current.spec_samples_available === true && field('spec_sample_parameters', 'Spec Sample Parameters (e.g. 20% of EQP)', { textarea: true })}
+        </Card>
+      </div>
 
-      <Card title="Spec Samples">
-        {yesNo('spec_samples_available', 'Spec Samples Available')}
-        {current.spec_samples_available === true && field('spec_sample_parameters', 'Spec Sample Parameters (e.g. 20% of EQP)', { textarea: true, wide: true })}
-      </Card>
-
-      {address('billing', 'Corporate Address')}
-      {address('shipping', 'Ship To Address (if different from corporate)')}
-
-      <Card title="Additional Information / Notes">
-        {field('notes', 'Notes', { textarea: true, wide: true })}
-      </Card>
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
+        {address('billing', 'Corporate Address')}
+        {address('shipping', 'Ship To Address (if different)')}
+        <Card title="Notes" cols="" className={editing ? 'lg:col-span-4' : 'lg:col-span-2'}>
+          {editing ? field('notes', 'Notes', { textarea: true }) : <p className="text-sm text-slate-800 whitespace-pre-wrap [overflow-wrap:anywhere]">{vendor?.notes || '—'}</p>}
+        </Card>
+      </div>
 
       {editing && (
         <div className="flex gap-3">
@@ -549,7 +576,10 @@ export default function SupplierDetailPage() {
             </div>
           </section>
           <SupplierTaxForms vendor={vendor} />
-          <div className="px-1 text-xs text-slate-400">Created {formatDate(vendor.created_at)} by {vendor.created_by_user?.display_name ?? '—'}</div>
+          <section className="bg-white border border-slate-200 rounded-2xl">
+            <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 rounded-t-2xl"><h2 className="text-sm font-semibold text-slate-700">Metadata &amp; Audit</h2></div>
+            <div className="px-4 py-3 text-xs text-slate-500">Created {formatDate(vendor.created_at)} by {vendor.created_by_user?.display_name ?? '—'}</div>
+          </section>
         </div>
       </div>
 
@@ -567,11 +597,11 @@ export default function SupplierDetailPage() {
       />
 
       {/* Outside the supplier form: forms cannot nest. */}
-      {addRepType && (
+      {addingRep && (
         <AddRepModal
           vendorId={vendor.id}
-          repType={addRepType}
-          onClose={() => setAddRepType(null)}
+          repType="outside"
+          onClose={() => setAddingRep(false)}
           onCreated={(contact) => setVendor((prev) => prev ? { ...prev, contacts: [...prev.contacts, contact] } : prev)}
         />
       )}
