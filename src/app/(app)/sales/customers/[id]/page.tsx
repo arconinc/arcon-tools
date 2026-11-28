@@ -645,9 +645,9 @@ export default function CustomerDetailPage() {
             }`}
           >
             {tab}
-            {tab === 'related' && customer.contacts.length + customer.opportunities.length + customer.files.length + customer.tasks.length > 0 && (
+            {tab === 'related' && customer.opportunities.length + customer.files.length + customer.tasks.length > 0 && (
               <span className="ml-1.5 text-xs opacity-70">
-                {customer.contacts.length + customer.opportunities.length + customer.files.length}
+                {customer.opportunities.length + customer.files.length}
               </span>
             )}
             {tab === 'artwork' && artworkHook.loaded && artworkHook.artwork.length > 0 && (
@@ -662,9 +662,9 @@ export default function CustomerDetailPage() {
 
       {/* ── Details Tab ── */}
       {activeTab === 'details' && (
-        <div className="grid grid-cols-3 gap-4 items-start">
-          {/* Main column — 66% */}
-          <div className="col-span-2 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-start">
+          {/* Main column */}
+          <div className="lg:col-span-3 space-y-3 min-w-0">
             <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               {/* Section header */}
               <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
@@ -685,7 +685,7 @@ export default function CustomerDetailPage() {
                 )}
               </div>
 
-              <div className="px-5 py-4 grid grid-cols-3 gap-3">
+              <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3">
                 {edit.editing ? (
                   <>
                     <FieldInput label="Name" name="name" value={(ef.name as string) ?? ''} onChange={edit.handleEditChange} />
@@ -703,7 +703,7 @@ export default function CustomerDetailPage() {
                         <option>Former</option>
                       </select>
                     </div>
-                    <div className="col-span-3">
+                    <div className="md:col-span-3">
                       <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-0.5">Assigned To</label>
                       <select value={(ef.assigned_to as string) ?? ''} onChange={(e) => edit.handleEditChange('assigned_to', e.target.value)}
                         className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
@@ -713,7 +713,7 @@ export default function CustomerDetailPage() {
                         ))}
                       </select>
                     </div>
-                    <div className="col-span-3">
+                    <div className="md:col-span-3">
                       <FieldInput label="Description" name="description" value={(ef.description as string) ?? ''} onChange={edit.handleEditChange} textarea />
                     </div>
                   </>
@@ -723,128 +723,16 @@ export default function CustomerDetailPage() {
                     <Field label="Website" value={customer.website} link />
                     <Field label="LinkedIn" value={customer.linkedin} link />
                     <Field label="Email Domains" value={customer.email_domains} />
-                    <div className="col-span-3">
+                    <div className="md:col-span-2">
                       <Field label="Description" value={customer.description} />
                     </div>
                   </>
                 )}
               </div>
 
-              {/* Billing & Shipping Address — side by side */}
-              {(edit.editing || customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) && (
-                <div className="border-t border-slate-100">
-                  <div className="grid grid-cols-2 divide-x divide-slate-100">
-                    {/* Billing */}
-                    <div>
-                      <div className="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                        <div className="w-0.5 h-3.5 bg-purple-300 rounded-full" />
-                        <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Billing Address</h3>
-                        {edit.editing && (
-                          <div className="ml-auto flex items-center gap-3">
-                            <button type="button" onClick={() => copyEditAddress('shipping', 'billing')} className="text-xs font-semibold text-purple-700 hover:text-purple-900">Copy shipping to billing</button>
-                            <PlacesAddressAutocomplete initialQuery={(ef.name as string) ?? customer.name} onAddressSelect={(address) => applyAddressToEdit('billing', address)} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="px-5 py-4">
-                        {edit.editing ? (
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="col-span-2"><FieldInput label="Address 1" name="billing_address1" value={(ef.billing_address1 as string) ?? ''} onChange={edit.handleEditChange} /></div>
-                            <div className="col-span-2"><FieldInput label="Address 2" name="billing_address2" value={(ef.billing_address2 as string) ?? ''} onChange={edit.handleEditChange} /></div>
-                            <FieldInput label="City" name="billing_city" value={(ef.billing_city as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="State" name="billing_state" value={(ef.billing_state as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="ZIP" name="billing_zip" value={(ef.billing_zip as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="Country" name="billing_country" value={(ef.billing_country as string) ?? ''} onChange={edit.handleEditChange} />
-                          </div>
-                        ) : (
-                          <div className="text-sm text-slate-800 leading-snug">
-                            {customer.billing_address1 && <div>{customer.billing_address1}</div>}
-                            {customer.billing_address2 && <div>{customer.billing_address2}</div>}
-                            {(customer.billing_city || customer.billing_state || customer.billing_zip) && (
-                              <div>
-                                {[customer.billing_city, customer.billing_state].filter(Boolean).join(', ')}
-                                {customer.billing_zip ? ` ${customer.billing_zip}` : ''}
-                              </div>
-                            )}
-                            {customer.billing_country && <div>{customer.billing_country}</div>}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    {/* Shipping */}
-                    <div>
-                      <div className="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                        <div className="w-0.5 h-3.5 bg-purple-300 rounded-full" />
-                        <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Shipping Address</h3>
-                        {edit.editing && (
-                          <div className="ml-auto flex items-center gap-3">
-                            <button type="button" onClick={() => copyEditAddress('billing', 'shipping')} className="text-xs font-semibold text-purple-700 hover:text-purple-900">Copy billing to shipping</button>
-                            <PlacesAddressAutocomplete initialQuery={(ef.name as string) ?? customer.name} onAddressSelect={(address) => applyAddressToEdit('shipping', address)} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="px-5 py-4">
-                        {edit.editing ? (
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="col-span-2"><FieldInput label="Address 1" name="shipping_address1" value={(ef.shipping_address1 as string) ?? ''} onChange={edit.handleEditChange} /></div>
-                            <div className="col-span-2"><FieldInput label="Address 2" name="shipping_address2" value={(ef.shipping_address2 as string) ?? ''} onChange={edit.handleEditChange} /></div>
-                            <FieldInput label="City" name="shipping_city" value={(ef.shipping_city as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="State" name="shipping_state" value={(ef.shipping_state as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="ZIP" name="shipping_zip" value={(ef.shipping_zip as string) ?? ''} onChange={edit.handleEditChange} />
-                            <FieldInput label="Country" name="shipping_country" value={(ef.shipping_country as string) ?? ''} onChange={edit.handleEditChange} />
-                          </div>
-                        ) : (
-                          <div className="text-sm text-slate-800 leading-snug">
-                            {customer.shipping_address1 && <div>{customer.shipping_address1}</div>}
-                            {customer.shipping_address2 && <div>{customer.shipping_address2}</div>}
-                            {(customer.shipping_city || customer.shipping_state || customer.shipping_zip) && (
-                              <div>
-                                {[customer.shipping_city, customer.shipping_state].filter(Boolean).join(', ')}
-                                {customer.shipping_zip ? ` ${customer.shipping_zip}` : ''}
-                              </div>
-                            )}
-                            {customer.shipping_country && <div>{customer.shipping_country}</div>}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Arcon Program Data section */}
-              <div className="border-t border-slate-100">
-                <div className="px-5 py-3 bg-slate-50 border-b border-slate-100">
-                  <h2 className="text-sm font-semibold text-slate-700">Arcon Program Data</h2>
-                </div>
-                <div className="px-5 py-4 grid grid-cols-2 gap-3">
-                  {edit.editing ? (
-                    <>
-                      <FieldInput label="General Logo Color" name="general_logo_color" value={(ef.general_logo_color as string) ?? ''} onChange={edit.handleEditChange} />
-                      <FieldInput label="Formal PMS Colors" name="formal_pms_colors" value={(ef.formal_pms_colors as string) ?? ''} onChange={edit.handleEditChange} />
-                      <div className="col-span-2">
-                        <FieldInput label="Artwork Notes" name="artwork_notes" value={(ef.artwork_notes as string) ?? ''} onChange={edit.handleEditChange} textarea rows={6} />
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <Field label="General Logo Color" value={customer.general_logo_color} />
-                      <Field label="Formal PMS Colors" value={customer.formal_pms_colors} />
-                      <div className="col-span-2">
-                        <Field label="Artwork Notes" value={customer.artwork_notes} multiline />
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
               {/* Aturian Onboarding */}
-              <div className="border-t border-slate-100">
-                <div className="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                  <div className="w-0.5 h-3.5 bg-purple-300 rounded-full" />
-                  <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Aturian Onboarding</h3>
-                </div>
-                <div className="px-5 py-4 grid grid-cols-2 gap-3">
+              <div className="border-t border-slate-100 bg-slate-50 rounded-b-2xl px-5 py-3 grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-2 items-start">
+                <h3 className="text-sm font-semibold text-slate-700">Aturian Onboarding</h3>
                   <div>
                     <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-0.5">Sales Consultant</div>
                     <div className="text-sm text-slate-800">{customer.assigned_user?.display_name ?? <span className="text-slate-400">—</span>}</div>
@@ -895,14 +783,122 @@ export default function CustomerDetailPage() {
                     </div>
                   )}
                 </div>
+            </div>
+
+            <CustomerContactsList
+              contacts={customer.contacts}
+              onAddClick={() => setShowAddContact(true)}
+              onContactClick={(id) => router.push(`/sales/contacts/${id}`)}
+            />
+
+              {/* Arcon Program Data section */}
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="px-5 py-3 bg-slate-50 border-b border-slate-100">
+                  <h2 className="text-sm font-semibold text-slate-700">Arcon Program Data</h2>
+                </div>
+                <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+                  {edit.editing ? (
+                    <>
+                      <FieldInput label="General Logo Color" name="general_logo_color" value={(ef.general_logo_color as string) ?? ''} onChange={edit.handleEditChange} />
+                      <FieldInput label="Formal PMS Colors" name="formal_pms_colors" value={(ef.formal_pms_colors as string) ?? ''} onChange={edit.handleEditChange} />
+                      <div className="md:col-span-2">
+                        <FieldInput label="Artwork Notes" name="artwork_notes" value={(ef.artwork_notes as string) ?? ''} onChange={edit.handleEditChange} textarea rows={6} />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Field label="General Logo Color" value={customer.general_logo_color} />
+                      <Field label="Formal PMS Colors" value={customer.formal_pms_colors} />
+                      <div className="md:col-span-2">
+                        <Field label="Artwork Notes" value={customer.artwork_notes} multiline />
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
 
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
+              {(edit.editing || customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) && (
+                <>
+                    {/* Billing */}
+                    <div className={`bg-white border border-slate-200 rounded-2xl min-w-0 ${edit.editing ? 'lg:col-span-2' : ''}`}>
+                      <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 rounded-t-2xl flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-slate-700">Billing Address</h3>
+                        {edit.editing && (
+                          <div className="ml-auto flex items-center gap-3">
+                            <button type="button" onClick={() => copyEditAddress('shipping', 'billing')} className="text-xs font-semibold text-purple-700 hover:text-purple-900">Copy shipping to billing</button>
+                            <PlacesAddressAutocomplete initialQuery={(ef.name as string) ?? customer.name} onAddressSelect={(address) => applyAddressToEdit('billing', address)} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="px-5 py-4">
+                        {edit.editing ? (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="col-span-2"><FieldInput label="Address 1" name="billing_address1" value={(ef.billing_address1 as string) ?? ''} onChange={edit.handleEditChange} /></div>
+                            <div className="col-span-2"><FieldInput label="Address 2" name="billing_address2" value={(ef.billing_address2 as string) ?? ''} onChange={edit.handleEditChange} /></div>
+                            <FieldInput label="City" name="billing_city" value={(ef.billing_city as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="State" name="billing_state" value={(ef.billing_state as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="ZIP" name="billing_zip" value={(ef.billing_zip as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="Country" name="billing_country" value={(ef.billing_country as string) ?? ''} onChange={edit.handleEditChange} />
+                          </div>
+                        ) : (
+                          <div className="text-sm text-slate-800 leading-snug">
+                            {customer.billing_address1 && <div>{customer.billing_address1}</div>}
+                            {customer.billing_address2 && <div>{customer.billing_address2}</div>}
+                            {(customer.billing_city || customer.billing_state || customer.billing_zip) && (
+                              <div>
+                                {[customer.billing_city, customer.billing_state].filter(Boolean).join(', ')}
+                                {customer.billing_zip ? ` ${customer.billing_zip}` : ''}
+                              </div>
+                            )}
+                            {customer.billing_country && <div>{customer.billing_country}</div>}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {/* Shipping */}
+                    <div className={`bg-white border border-slate-200 rounded-2xl min-w-0 ${edit.editing ? 'lg:col-span-2' : ''}`}>
+                      <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 rounded-t-2xl flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-slate-700">Shipping Address</h3>
+                        {edit.editing && (
+                          <div className="ml-auto flex items-center gap-3">
+                            <button type="button" onClick={() => copyEditAddress('billing', 'shipping')} className="text-xs font-semibold text-purple-700 hover:text-purple-900">Copy billing to shipping</button>
+                            <PlacesAddressAutocomplete initialQuery={(ef.name as string) ?? customer.name} onAddressSelect={(address) => applyAddressToEdit('shipping', address)} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="px-5 py-4">
+                        {edit.editing ? (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="col-span-2"><FieldInput label="Address 1" name="shipping_address1" value={(ef.shipping_address1 as string) ?? ''} onChange={edit.handleEditChange} /></div>
+                            <div className="col-span-2"><FieldInput label="Address 2" name="shipping_address2" value={(ef.shipping_address2 as string) ?? ''} onChange={edit.handleEditChange} /></div>
+                            <FieldInput label="City" name="shipping_city" value={(ef.shipping_city as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="State" name="shipping_state" value={(ef.shipping_state as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="ZIP" name="shipping_zip" value={(ef.shipping_zip as string) ?? ''} onChange={edit.handleEditChange} />
+                            <FieldInput label="Country" name="shipping_country" value={(ef.shipping_country as string) ?? ''} onChange={edit.handleEditChange} />
+                          </div>
+                        ) : (
+                          <div className="text-sm text-slate-800 leading-snug">
+                            {customer.shipping_address1 && <div>{customer.shipping_address1}</div>}
+                            {customer.shipping_address2 && <div>{customer.shipping_address2}</div>}
+                            {(customer.shipping_city || customer.shipping_state || customer.shipping_zip) && (
+                              <div>
+                                {[customer.shipping_city, customer.shipping_state].filter(Boolean).join(', ')}
+                                {customer.shipping_zip ? ` ${customer.shipping_zip}` : ''}
+                              </div>
+                            )}
+                            {customer.shipping_country && <div>{customer.shipping_country}</div>}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                </>
+              )}
               {/* Notes */}
               {(edit.editing || customer.notes) && (
-                <div className="border-t border-slate-100">
-                  <div className="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                    <div className="w-0.5 h-3.5 bg-purple-300 rounded-full" />
-                    <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Additional Information</h3>
+                <div className={`bg-white border border-slate-200 rounded-2xl overflow-hidden ${edit.editing || !(customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) ? 'lg:col-span-4' : 'lg:col-span-2'}`}>
+                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100">
+                    <h3 className="text-sm font-semibold text-slate-700">Additional Information</h3>
                   </div>
                   <div className="px-5 py-4">
                     {edit.editing
@@ -912,16 +908,10 @@ export default function CustomerDetailPage() {
                   </div>
                 </div>
               )}
-
-              {/* Meta */}
-              <div className="border-t border-slate-100 px-5 py-3 bg-slate-50 flex gap-6 text-xs text-slate-400">
-                <span>Created {new Date(customer.created_at).toLocaleDateString()} by {customer.created_by_user?.display_name ?? '—'}</span>
-                <span>Updated {new Date(customer.updated_at).toLocaleDateString()}</span>
-              </div>
             </div>
           </div>
 
-          {/* Sidebar — 25% */}
+          {/* Sidebar */}
           <div className="space-y-3">
             <CallLogCard entityType="customer" entityId={customer.id} />
 
@@ -1113,6 +1103,15 @@ export default function CustomerDetailPage() {
                 )}
               </div>
             </div>
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
+                <h2 className="text-sm font-semibold text-slate-700">Metadata &amp; Audit</h2>
+              </div>
+              <div className="px-4 py-3 space-y-1 text-xs text-slate-500">
+                <div>Created {new Date(customer.created_at).toLocaleDateString()} by {customer.created_by_user?.display_name ?? '—'}</div>
+                <div>Updated {new Date(customer.updated_at).toLocaleDateString()}</div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1120,13 +1119,6 @@ export default function CustomerDetailPage() {
       {/* ── Related Tab ── */}
       {activeTab === 'related' && (
         <div className="grid gap-4 md:grid-cols-3 items-start">
-          {/* Contacts */}
-          <CustomerContactsList
-            contacts={customer.contacts}
-            onAddClick={() => setShowAddContact(true)}
-            onContactClick={(id) => router.push(`/sales/contacts/${id}`)}
-          />
-
           <CustomerOpportunitiesList
             opportunities={customer.opportunities}
             customerName={customer.name}
