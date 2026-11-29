@@ -2,7 +2,11 @@
 // can change: the thread and saved task fields on an open task (the form keeps
 // the user's own edits, see rebaseForm), and the list rows on the board.
 
-const SHARED_FIELDS = ['title', 'status', 'assigned_to', 'team_id', 'priority', 'due_date', 'progress'] as const
+const SHARED_FIELDS = [
+  'title', 'status', 'assigned_to', 'team_id', 'priority', 'due_date', 'progress',
+  // Resolved objects behind the ids above, used for names and People involved.
+  'assigned_user', 'team', 'last_worked_user', 'delegator_users',
+] as const
 
 type Threaded = {
   comments?: { id: string }[]

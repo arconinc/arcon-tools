@@ -11,6 +11,11 @@ describe('mergePolledThread', () => {
     expect(task.comments).toHaveLength(2)
     expect(newCommentIds).toEqual(['b'])
   })
+  it('takes the new people after a reassignment', () => {
+    const current = { assigned_user: { id: 'a' }, delegator_users: [] as { id: string }[] }
+    const fresh = { assigned_user: { id: 'b' }, delegator_users: [{ id: 'a' }] }
+    expect(mergePolledThread(current, fresh).task).toEqual(fresh)
+  })
   it('returns same reference when nothing changed', () => {
     const current = { comments: [{ id: 'a' }], history: [], attachments: [] }
     const { task, newCommentIds } = mergePolledThread(current, structuredClone(current))

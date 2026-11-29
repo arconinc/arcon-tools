@@ -8,8 +8,12 @@ export function hasUnsentDraft(text: string, fileCount: number): boolean {
 
 /** Fields the user actually changed, i.e. the only ones a save should send. */
 export function changedFields<T extends object>(form: T, baseline: T): Partial<T> {
+  const differs = (key: string) => form[key as keyof T] !== baseline[key as keyof T]
+  // The picker sets team and assignee together, so one edit claims both.
+  const pair = ['team_id', 'assigned_to']
+  const pairDiffers = pair.some(differs)
   return Object.fromEntries(
-    Object.entries(form).filter(([key, value]) => value !== baseline[key as keyof T]),
+    Object.entries(form).filter(([key]) => differs(key) || (pairDiffers && pair.includes(key))),
   ) as Partial<T>
 }
 

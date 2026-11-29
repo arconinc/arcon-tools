@@ -23,6 +23,12 @@ describe('stale task form', () => {
   it('sends only the edited field', () => {
     expect(changedFields({ ...opened, priority: 'high' }, opened)).toEqual({ priority: 'high' })
   })
+  it('keeps team and assignee together', () => {
+    const unassigned = { team_id: '', assigned_to: '' }
+    const pickedTeam = { team_id: 'sales', assigned_to: '' }
+    expect(changedFields(pickedTeam, unassigned)).toEqual(pickedTeam)
+    expect(rebaseForm(pickedTeam, unassigned, { team_id: '', assigned_to: 'sam' })).toEqual(pickedTeam)
+  })
   it('takes changes from others for untouched fields and keeps edits', () => {
     const form = { ...opened, priority: 'high' }
     const fresh = { status: 'waiting_on_approval', priority: 'low' }
