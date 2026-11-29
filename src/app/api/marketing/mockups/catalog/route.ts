@@ -28,15 +28,12 @@ export async function GET(req: NextRequest) {
     })
   }
 
-  const [{ data: styles }, { data: lastSync }] = await Promise.all([
-    db
-      .from('hat_styles')
-      .select('id, brand, style_number, name, url, silhouette, profile, details, inventory_status, last_crawled_at, hat_decoration_methods(method, minimum_quantity)')
-      .eq('brand', 'Richardson')
-      .eq('is_active', true)
-      .order('brand')
-      .order('style_number'),
-    db.from('hat_catalog_syncs').select('finished_at, status, new_count, changed_count, unchanged_count, failed_count, newly_missing_count').eq('status', 'ok').order('finished_at', { ascending: false }).limit(1).maybeSingle(),
-  ])
-  return ok({ styles: styles ?? [], syncedAt: lastSync?.finished_at ?? null, sync: lastSync ?? null })
+  const { data: styles } = await db
+    .from('hat_styles')
+    .select('id, brand, style_number, name, silhouette, profile, details, inventory_status, hat_decoration_methods(method, minimum_quantity)')
+    .eq('brand', 'Richardson')
+    .eq('is_active', true)
+    .order('brand')
+    .order('style_number')
+  return ok({ styles: styles ?? [] })
 }

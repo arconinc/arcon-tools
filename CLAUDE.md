@@ -67,7 +67,7 @@ src/
     task-constants.ts # CrmTaskDepartment, enums, DEPARTMENT_ROUTES, ROUTE_TO_DEPARTMENT
     crm/require-user.ts  # requireUser() — auth + admin lookup + impersonation, for CRM route handlers
     api/respond.ts    # ok/created/unauthorized/forbidden/notFound/badRequest/serverError response helpers
-    hat-catalog/, hat-mockup/  # Hat Mockup Assistant: vendor crawl + compositor + agent (docs/plans/hat-mockup-assistant-plan-v1.md)
+    hat-catalog/, hat-mockup/  # Hat concepts: Richardson catalog, compositor, agent (docs/plans/richardson-only-hat-catalog-plan-v1.md); hat-concepts/ is saved versions + email
   types/index.ts      # All shared TypeScript types
 ```
 

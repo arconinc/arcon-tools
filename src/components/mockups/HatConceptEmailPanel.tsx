@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { withGreeting } from '@/lib/hat-concepts/email'
 
 type Contact = { id: string; first_name: string | null; last_name: string | null; title: string | null; email: string }
 type Draft = {
@@ -47,9 +48,18 @@ export function HatConceptEmailPanel({ conceptId, open, onClose }: { conceptId: 
 
   function chooseContact(id: string) {
     setContactId(id)
-    const contact = draft?.contacts.find((item) => item.id === id)
-    if (!draft || !contact) return
-    setDraft({ ...draft, recipient: contact.email })
+    if (!draft) return
+    const contact = draft.contacts.find((item) => item.id === id)
+    setDraft({ ...draft, recipient: contact?.email ?? '', body: withGreeting(draft.body, contact?.first_name) })
+  }
+
+  function typeRecipient(recipient: string) {
+    if (!draft) return
+    const contact = draft.contacts.find((item) => item.id === contactId)
+    if (contact && contact.email !== recipient) {
+      setContactId('')
+      setDraft({ ...draft, recipient, body: withGreeting(draft.body, null) })
+    } else setDraft({ ...draft, recipient })
   }
 
   async function send() {
@@ -107,7 +117,7 @@ export function HatConceptEmailPanel({ conceptId, open, onClose }: { conceptId: 
               </label>
               <label className="block text-sm font-semibold text-slate-800">
                 Recipient
-                <input value={draft.recipient} onChange={(event) => setDraft({ ...draft, recipient: event.target.value })} type="email" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
+                <input value={draft.recipient} onChange={(event) => typeRecipient(event.target.value)} type="email" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
               </label>
               <label className="block text-sm font-semibold text-slate-800">
                 Subject

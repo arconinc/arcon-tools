@@ -1,9 +1,5 @@
 begin;
-select plan(18);
-
-select ok((select relrowsecurity from pg_class where oid = 'public.hat_catalog_sync_items'::regclass), 'hat_catalog_sync_items has RLS enabled');
-select ok(not has_table_privilege('anon', 'public.hat_catalog_sync_items', 'select,insert,update,delete'), 'anon cannot access hat_catalog_sync_items');
-select ok(not has_table_privilege('authenticated', 'public.hat_catalog_sync_items', 'select,insert,update,delete'), 'authenticated cannot access hat_catalog_sync_items');
+select plan(15);
 
 select ok((select relrowsecurity from pg_class where oid = 'public.hat_concepts'::regclass), 'hat_concepts has RLS enabled');
 select ok(not has_table_privilege('anon', 'public.hat_concepts', 'select,insert,update,delete'), 'anon cannot access hat_concepts');

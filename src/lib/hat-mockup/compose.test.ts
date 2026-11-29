@@ -1,9 +1,9 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { composeMockup, placeLogo, type PlacementRule } from './compose'
-import { computeGeometry, type Geometry } from './geometry'
+import type { Geometry } from './geometry'
 
 const geometry: Geometry = {
   crown_top_y: 0.14,
@@ -52,7 +52,7 @@ describe('placeLogo', () => {
 
 describe('composeMockup', () => {
   it('renders a JPEG at the requested width', async () => {
-    const blank = readFileSync(path.join(__dirname, '__fixtures__', '112_65.jpg'))
+    const blank = await sharp({ create: { width: 1000, height: 1000, channels: 3, background: '#333e59' } }).jpeg().toBuffer()
     const logo = await sharp(
       Buffer.from(
         '<svg width="300" height="400" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="400" fill="none"/>' +
@@ -62,9 +62,8 @@ describe('composeMockup', () => {
     )
       .png()
       .toBuffer()
-    const g = await computeGeometry(blank, 'mid')
     for (const method of ['embroidery', 'leather_patch']) {
-      const { image, size, placement } = await composeMockup({ blank, logo, geometry: g, rule: { ...embroidery, method }, outputWidth: 800 })
+      const { image, size, placement } = await composeMockup({ blank, logo, geometry, rule: { ...embroidery, method }, outputWidth: 800 })
       const meta = await sharp(image).metadata()
       expect(meta.format).toBe('jpeg')
       expect(meta.width).toBe(800)

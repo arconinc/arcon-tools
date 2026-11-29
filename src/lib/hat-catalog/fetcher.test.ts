@@ -18,7 +18,7 @@ function fakeClock() {
 const okFetch = (status = 200, headers: Record<string, string> = {}) =>
   (async (url: string) => ({ status, url, headers: new Headers(headers), text: async () => 'ok', arrayBuffer: async () => new ArrayBuffer(0) })) as unknown as typeof fetch
 
-const URL_A = 'https://www.rushordertees.com/catalog/richardson/a/'
+const URL_A = 'https://richardsonsports.canto.com/a'
 
 describe('createPoliteFetcher', () => {
   it('waits at least 5 seconds between requests', async () => {
@@ -91,7 +91,7 @@ describe('robots', () => {
     const { disallow } = parseRobots(txt)
     expect(isDisallowed('/design/foo', disallow)).toBe(true)
     expect(isDisallowed('/catalog/x/itemquote', disallow)).toBe(true)
-    expect(isDisallowed('/catalog/richardson/adjustable-snapback-trucker-cap/', disallow)).toBe(false)
-    expect(isDisallowed('/brands/richardson/hats/', disallow)).toBe(false)
+    expect(isDisallowed('/catalog/hats/trucker-cap/', disallow)).toBe(false)
+    expect(isDisallowed('/brands/hats/', disallow)).toBe(false)
   })
 })

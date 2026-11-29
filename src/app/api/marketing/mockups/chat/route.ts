@@ -6,7 +6,7 @@ import { badRequest, fail, notFound, ok, serverError } from '@/lib/api/respond'
 import { isClaudeConfigured } from '@/lib/ai/claude'
 import { describeSelectionChange, runAgentTurn, type SessionRow } from '@/lib/hat-mockup/agent'
 import { requireMockupUser } from '@/lib/hat-mockup/guard'
-import { isUuid, parseSelection } from '@/lib/hat-mockup/request'
+import { isUuid, mergePicked, parseSelection } from '@/lib/hat-mockup/request'
 import type { MockupSelection } from '@/lib/hat-mockup/service'
 
 export const runtime = 'nodejs'
@@ -76,8 +76,9 @@ export async function POST(req: NextRequest) {
 
   // Changes the rep made with the pickers since the last turn.
   const picked = parseSelection(body.selection)
-  const note = describeSelectionChange(session.state, picked, await namesFor(db, picked))
-  session.state = { ...session.state, ...picked }
+  const merged = body.selection ? mergePicked(session.state, picked) : session.state
+  const note = describeSelectionChange(session.state, merged, await namesFor(db, picked))
+  session.state = merged
 
   try {
     const turn = await runAgentTurn(db, session, message, note)

@@ -13,6 +13,13 @@ const escapeHtml = (value: string) => value
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;')
 
+const greetingFor = (name?: string | null) => (name ? `Hi ${name},` : 'Hello,')
+
+/** Swaps the opening line for the new recipient. Leaves a message with no greeting line alone. */
+export function withGreeting(body: string, name?: string | null): string {
+  return body.replace(/^(Hi [^\n]*,|Hello,)/, () => greetingFor(name))
+}
+
 export function defaultConceptEmail(args: {
   contactName?: string | null
   company: string
@@ -21,7 +28,7 @@ export function defaultConceptEmail(args: {
   quantity?: number | null
   decorations: { location: string; method: string }[]
 }) {
-  const greeting = args.contactName ? `Hi ${args.contactName},` : 'Hello,'
+  const greeting = greetingFor(args.contactName)
   const quantity = args.quantity ? ` for ${args.quantity.toLocaleString()} hats` : ''
   const decorations = args.decorations.map((d) => `${methodLabel(d.method)} on the ${d.location}`).join(', ')
   return {

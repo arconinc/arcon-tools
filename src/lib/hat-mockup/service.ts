@@ -1,7 +1,5 @@
-import * as Sentry from '@sentry/nextjs'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { BLANKS_BUCKET, blankImagePath, blankImageUrl } from '@/lib/hat-catalog/config'
-import { createPoliteFetcher, type PoliteFetcher } from '@/lib/hat-catalog/fetcher'
+import { BLANKS_BUCKET } from '@/lib/hat-catalog/config'
 import { analyzeArtwork } from '@/lib/artwork/analyze'
 import { loadLogoPng, type LogoArtwork } from '@/lib/artwork/logo'
 import { composeMockup, type PlacementRule } from './compose'
@@ -14,13 +12,11 @@ export type HatStyleRow = {
   brand: string
   style_number: string
   name: string
-  url: string
   categories: string[]
   silhouette: string | null
   profile: Profile | null
   details: string[]
   sizes: string | null
-  price_breaks: { quantity: number; price_cents: number }[] | null
   default_color_code: string | null
   is_active: boolean
   inventory_status?: 'unverified' | 'available' | 'limited' | 'unavailable'
@@ -72,13 +68,6 @@ export function publicBlankUrl(db: Db, path: string): string {
   return db.storage.from(BLANKS_BUCKET).getPublicUrl(path).data.publicUrl
 }
 
-export function priceAt(breaks: HatStyleRow['price_breaks'], quantity: number): number | null {
-  if (!breaks?.length) return null
-  let price: number | null = null
-  for (const b of [...breaks].sort((a, b) => a.quantity - b.quantity)) if (quantity >= b.quantity) price = b.price_cents
-  return price ?? breaks[0].price_cents
-}
-
 /**
  * Lightness of a color for geometry: the lighter of crown and mesh. Light
  * parts blend into the white background, so measure the darkest colors.
@@ -98,28 +87,13 @@ export async function getRule(db: Db, method: string): Promise<PlacementRule> {
   return { method, max_width_in: 4.5, max_height_in: 2.25, default_height_in: 2 }
 }
 
-/**
- * The blank front image for one color, fetching it from the vendor the first
- * time it's needed (one request through the polite fetcher) and caching it.
- */
-export async function ensureBlankImage(
-  db: Db,
-  style: Pick<HatStyleRow, 'style_number'>,
-  color: HatColorRow,
-  fetcher: PoliteFetcher = createPoliteFetcher({ budget: 1 }),
-): Promise<Buffer> {
+/** The cached blank for one color. Nothing is fetched until Richardson image access is built. */
+export async function ensureBlankImage(db: Db, style: Pick<HatStyleRow, 'style_number'>, color: HatColorRow): Promise<Buffer> {
   if (color.front_image_path) {
     const { data } = await db.storage.from(BLANKS_BUCKET).download(color.front_image_path)
     if (data) return Buffer.from(await data.arrayBuffer())
   }
-  const res = await fetcher.get(blankImageUrl(style.style_number, color.color_code))
-  if (res.status !== 200) throw new Error(`Blank image not available for ${style.style_number} ${color.name} (HTTP ${res.status})`)
-  const buf = await res.buffer()
-  const path = blankImagePath(style.style_number, color.color_code)
-  const { error } = await db.storage.from(BLANKS_BUCKET).upload(path, buf, { contentType: 'image/jpeg', upsert: true })
-  if (error) Sentry.captureException(error)
-  else await db.from('hat_colors').update({ front_image_path: path }).eq('id', color.id)
-  return buf
+  throw new Error(`There is no image yet for ${style.style_number} ${color.name}`)
 }
 
 export async function getGeometry(db: Db, style: HatStyleRow, color: HatColorRow, blank: Buffer): Promise<Geometry> {

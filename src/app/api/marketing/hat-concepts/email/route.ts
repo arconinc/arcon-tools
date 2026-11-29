@@ -92,7 +92,8 @@ export async function POST(req: NextRequest) {
   if (isUuid(body.contact_id)) {
     const { data: contact } = await db.from('crm_contacts').select('id, customer_id, email').eq('id', body.contact_id).is('deleted_at', null).maybeSingle()
     if (!contact || contact.customer_id !== concept.customer_id) return badRequest('That contact belongs to a different customer')
-    contactId = contact.id
+    // Only log the contact when the email actually went to their address.
+    contactId = contact.email?.trim().toLowerCase() === recipient ? contact.id : null
   }
 
   const snap = snapshot(version.catalog_snapshot)

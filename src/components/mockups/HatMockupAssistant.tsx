@@ -51,7 +51,6 @@ type Style = {
   style_number: string
   name: string
   profile: string | null
-  url: string
   details: string[]
   inventory_status: string
   hat_decoration_methods: { method: string; minimum_quantity: number | null }[]
@@ -98,7 +97,9 @@ export function HatMockupAssistant({
 
   const initialSelection = initialConcept?.selection ?? (initialCustomer ? { customerId: initialCustomer.id, customerName: initialCustomer.name } : {})
   const [sel, setSel] = useState<Selection>(initialSelection)
-  const [conceptId, setConceptId] = useState<string | null>(initialConcept?.id ?? null)
+  const [concept, setConcept] = useState(initialConcept?.id ? { id: initialConcept.id, customerId: initialConcept.selection.customerId ?? null } : null)
+  // Switching customer (picker or chat) starts a new concept instead of saving onto the old one.
+  const conceptId = concept && concept.customerId === (sel.customerId ?? null) ? concept.id : null
   const [current, setCurrent] = useState<Current | null>(initialConcept?.imageUrl ? {
     dataUrl: initialConcept.imageUrl,
     title: initialConcept.title,
@@ -110,7 +111,6 @@ export function HatMockupAssistant({
   const [compare, setCompare] = useState<Preview[]>([])
 
   const [styles, setStyles] = useState<Style[]>([])
-  const [syncedAt, setSyncedAt] = useState<string | null>(null)
   const [colors, setColors] = useState<Color[]>([])
   const [logos, setLogos] = useState<Artwork[]>([])
   const [customerQuery, setCustomerQuery] = useState(initialCustomer?.name ?? '')
@@ -142,11 +142,8 @@ export function HatMockupAssistant({
   }, [])
 
   useEffect(() => {
-    getJson<{ styles: Style[]; syncedAt: string | null }>('/api/marketing/mockups/catalog')
-      .then((d) => {
-        setStyles(d.styles)
-        setSyncedAt(d.syncedAt)
-      })
+    getJson<{ styles: Style[] }>('/api/marketing/mockups/catalog')
+      .then((d) => setStyles(d.styles))
       .catch((e) => setError(e.message))
   }, [])
 
@@ -286,6 +283,8 @@ export function HatMockupAssistant({
       setMessages((m) => [...m, { role: 'assistant', text: r.reply, activity: r.activity, ask: r.ask, previews: r.previews }])
       setSel((s) => ({ ...s, ...r.state }))
       if (r.state.customerName) setCustomerQuery(r.state.customerName)
+      const next = { ...sel, ...r.state }
+      if (!r.previews.length && (next.artworkId !== sel.artworkId || next.method !== sel.method)) render(next)
       if (r.previews.length) {
         const last = r.previews.at(-1)!
         setCurrent(last)
@@ -334,7 +333,7 @@ export function HatMockupAssistant({
         selection: sel,
         status: 'ready_to_share',
       })
-      setConceptId(r.id)
+      setConcept({ id: r.id, customerId: sel.customerId ?? null })
       setSaved(r)
       setSavedKey(designKey(sel))
     } catch (e) {
@@ -347,7 +346,7 @@ export function HatMockupAssistant({
   function reset() {
     setSessionId(null)
     setMessages([])
-    setConceptId(null)
+    setConcept(null)
     setSavedKey(null)
     setCurrent(null)
     setCompare([])
@@ -719,7 +718,7 @@ export function HatMockupAssistant({
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-slate-500">Size</dt>
                 <dd className="font-medium">
-                  {current.heightIn} in tall × {current.widthIn} in wide{current.clamped ? ' (limited by placement rules)' : ''}
+                  {current.heightIn} in tall{current.widthIn ? ` × ${current.widthIn} in wide` : ''}{current.clamped ? ' (limited by placement rules)' : ''}
                 </dd>
                 {methodInfo && (
                   <>
@@ -740,11 +739,7 @@ export function HatMockupAssistant({
             )}
 
             {style && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                <a href={style.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-purple-700 hover:underline">Open supplier product page</a>
-                <span aria-hidden="true">·</span>
-                <span>Inventory: {style.inventory_status === 'unverified' ? 'not verified' : style.inventory_status}</span>
-              </div>
+              <div className="text-xs text-slate-600">Inventory: {style.inventory_status === 'unverified' ? 'not verified' : style.inventory_status}</div>
             )}
 
             {renderable && (
@@ -805,8 +800,7 @@ export function HatMockupAssistant({
             {error && <div className="text-sm rounded-lg px-3 py-2 bg-red-50 text-red-700">{error}</div>}
 
             <p className="text-xs text-slate-500 bg-purple-50 border border-slate-200 rounded-lg px-3 py-2">
-              <b className="text-slate-700">Catalog source:</b> Richardson products in The Arc&apos;s cached catalog
-              {syncedAt ? `, synced ${new Date(syncedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}. Mockups
+              <b className="text-slate-700">Catalog source:</b> Richardson products in The Arc&apos;s cached catalog. Mockups
               are concepts, not production proofs. Availability and pricing require human confirmation.
             </p>
           </div>

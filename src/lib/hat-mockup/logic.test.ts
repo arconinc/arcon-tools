@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { hasSolidBackground } from '@/lib/artwork/logo'
 import { describeSelectionChange } from './agent'
 import { pixelDiff } from './realism'
-import { decodeImageDataUrl, isRenderable, parseSelection } from './request'
-import { priceAt } from './service'
+import { isRenderable, parseSelection } from './request'
 import { fillTemplate, swapCustomer } from './starters'
 
 const ID = '11111111-2222-3333-4444-555555555555'
@@ -27,14 +26,6 @@ describe('parseSelection', () => {
   })
 })
 
-describe('decodeImageDataUrl', () => {
-  it('accepts jpeg/png data URLs only', () => {
-    expect(decodeImageDataUrl('data:image/png;base64,aGVsbG8=')?.toString()).toBe('hello')
-    expect(decodeImageDataUrl('data:text/html;base64,aGVsbG8=')).toBeNull()
-    expect(decodeImageDataUrl('https://example.com/x.png')).toBeNull()
-  })
-})
-
 describe('starters', () => {
   it('fills {customer} or drops the starter when no customer', () => {
     expect(fillTemplate('Make a hat for {customer}', 'Rapal')).toBe('Make a hat for Rapal')
@@ -54,20 +45,6 @@ describe('describeSelectionChange', () => {
     const note = describeSelectionChange({ colorId: ID, method: 'embroidery' }, { colorId: ID2, method: 'leather_patch' }, { [ID2]: 'Navy' })
     expect(note).toBe('[Selections changed with the pickers] color → Navy, method → Leather patch')
     expect(describeSelectionChange({ colorId: ID }, { colorId: ID }, {})).toBeNull()
-  })
-})
-
-describe('priceAt', () => {
-  const breaks = [
-    { quantity: 1, price_cents: 3635 },
-    { quantity: 50, price_cents: 2290 },
-    { quantity: 100, price_cents: 1913 },
-  ]
-  it('uses the highest break at or below the quantity', () => {
-    expect(priceAt(breaks, 1)).toBe(3635)
-    expect(priceAt(breaks, 75)).toBe(2290)
-    expect(priceAt(breaks, 500)).toBe(1913)
-    expect(priceAt(null, 10)).toBeNull()
   })
 })
 

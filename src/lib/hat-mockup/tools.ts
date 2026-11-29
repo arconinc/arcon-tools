@@ -343,6 +343,8 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       if (!allowed) throw new Error('That decoration method is not available for this hat')
       const decoration = { artworkId, location, method, notes: s(input, 'notes') }
       ctx.state.decorations = placeDecoration(ctx.state.decorations ?? [], decoration, slot)
+      // The front is also the top-level selection that renders and saves.
+      if (location === 'front') Object.assign(ctx.state, { artworkId, method, heightIn: null, offsetYIn: null })
       ctx.activity.push(`Added ${location} decoration`)
       return { decoration, rendered: location === 'front' }
     }

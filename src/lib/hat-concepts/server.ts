@@ -97,17 +97,14 @@ export async function saveConceptVersion(args: {
   const snapshot = {
     captured_at: new Date().toISOString(),
     supplier: 'Richardson',
-    source_vendor: style.vendor,
     style: {
       id: style.id,
       source_product_id: style.source_product_id ?? style.style_number,
       style_number: style.style_number,
       name: style.name,
-      url: style.url,
       description: style.details,
       profile: style.profile,
       silhouette: style.silhouette,
-      last_crawled_at: style.last_crawled_at,
       inventory_status: style.inventory_status ?? 'unverified',
     },
     color: {

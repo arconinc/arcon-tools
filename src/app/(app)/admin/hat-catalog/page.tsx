@@ -3,23 +3,6 @@
 import { useEffect, useState } from 'react'
 import { PageHeader } from '@/components/layout/PageHeader'
 
-type Sync = {
-  id: string
-  started_at: string
-  finished_at: string | null
-  trigger: string
-  status: string
-  styles_seen: number
-  colors_seen: number
-  requests_made: number
-  next_delay_ms: number
-  new_count: number
-  changed_count: number
-  unchanged_count: number
-  failed_count: number
-  newly_missing_count: number
-  errors: { message: string; url?: string }[]
-}
 type Geometry = {
   center_x: number
   center_y: number
@@ -40,23 +23,12 @@ type Style = {
   profile: string | null
   silhouette: string | null
   is_active: boolean
-  last_checked_at: string | null
   hat_colors: { count: number }[]
   hat_style_geometry: Geometry[] | null
 }
 type Rule = { method: string; max_width_in: number; max_height_in: number; default_height_in: number; notes: string | null }
 type Starter = { id: string; template: string; source: string; uses: number; is_pinned: boolean; is_hidden: boolean }
-type Overview = { syncs: Sync[]; styles: Style[]; rules: Rule[]; starters: Starter[]; reviewImages: Record<string, string | null> }
-
-const STATUS_STYLE: Record<string, string> = {
-  ok: 'bg-green-50 text-green-700',
-  paused: 'bg-blue-50 text-blue-700',
-  running: 'bg-purple-50 text-purple-700',
-  failed: 'bg-red-50 text-red-700',
-}
-
-const fmt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'
+type Overview = { styles: Style[]; rules: Rule[]; starters: Starter[]; reviewImages: Record<string, string | null> }
 
 async function send(url: string, method: string, body?: unknown) {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
@@ -67,7 +39,6 @@ async function send(url: string, method: string, body?: unknown) {
 
 export default function HatCatalogAdminPage() {
   const [data, setData] = useState<Overview | null>(null)
-  const [syncing, setSyncing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [newStarter, setNewStarter] = useState('')
 
@@ -77,20 +48,6 @@ export default function HatCatalogAdminPage() {
   useEffect(() => {
     load().catch((e) => setNotice(e.message))
   }, [])
-
-  async function syncNow() {
-    setSyncing(true)
-    setNotice(null)
-    try {
-      const r = await send('/api/admin/hat-catalog/sync', 'POST')
-      setNotice(r.message)
-      await load()
-    } catch (e) {
-      setNotice((e as Error).message)
-    } finally {
-      setSyncing(false)
-    }
-  }
 
   async function act(fn: () => Promise<unknown>) {
     setNotice(null)
@@ -105,75 +62,18 @@ export default function HatCatalogAdminPage() {
   if (!data) return <div className="p-6 text-sm text-slate-400">{notice ?? 'Loading…'}</div>
 
   const review = data.styles.filter((s) => s.hat_style_geometry?.[0]?.needs_review)
-  const running = data.syncs.some((s) => s.status === 'running')
 
   return (
     <>
-      <PageHeader title="Hat Catalog" subtitle="Richardson catalog sync, placement rules and starter prompts" />
+      <PageHeader title="Hat Catalog" subtitle="Richardson catalog, placement rules and starter prompts" />
       <div className="w-full p-6 space-y-8">
         {notice && <div className="text-sm rounded-lg px-3 py-2 bg-purple-50 text-purple-800">{notice}</div>}
-
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-700">Catalog sync</h2>
-              <p className="text-xs text-slate-500">
-                Runs nightly 1–5 a.m. Central, one request every 5+ seconds, at most 40 per run. &quot;Sync now&quot; runs one batch with the same limits.
-              </p>
-            </div>
-            <button
-              onClick={syncNow}
-              disabled={syncing || running}
-              className="px-3 py-1.5 bg-purple-700 text-white text-sm font-semibold rounded-lg disabled:opacity-40"
-            >
-              {syncing ? 'Syncing (a few minutes)…' : running ? 'Sync running' : 'Sync now'}
-            </button>
-          </div>
-          <div className="overflow-x-auto bg-white border border-slate-200 rounded-2xl">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-slate-500 text-left">
-                <tr>
-                  {['Started', 'Finished', 'Trigger', 'Status', 'Results', 'Styles', 'Colors', 'Requests', 'Next delay', 'Last error'].map((h) => (
-                    <th key={h} className="px-3 py-2 font-semibold">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.syncs.length === 0 && (
-                  <tr>
-                    <td colSpan={10} className="px-3 py-6 text-center text-slate-400">No syncs yet. Click &quot;Sync now&quot; to start the first one.</td>
-                  </tr>
-                )}
-                {data.syncs.map((s) => (
-                  <tr key={s.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2 tabular-nums">{fmt(s.started_at)}</td>
-                    <td className="px-3 py-2 tabular-nums">{fmt(s.finished_at)}</td>
-                    <td className="px-3 py-2">{s.trigger}</td>
-                    <td className="px-3 py-2">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_STYLE[s.status] ?? ''}`}>{s.status}</span>
-                    </td>
-                    <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap" title={`${s.unchanged_count} unchanged; ${s.newly_missing_count} newly missing`}>
-                      {s.new_count} new · {s.changed_count} changed · {s.failed_count} failed
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">{s.styles_seen}</td>
-                    <td className="px-3 py-2 tabular-nums">{s.colors_seen}</td>
-                    <td className="px-3 py-2 tabular-nums">{s.requests_made}</td>
-                    <td className="px-3 py-2 tabular-nums">{Math.round(s.next_delay_ms / 1000)}s</td>
-                    <td className="px-3 py-2 text-xs text-red-700 max-w-xs truncate" title={s.errors.at(-1)?.message}>
-                      {s.errors.at(-1)?.message ?? ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
 
         {review.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-slate-700">Needs review ({review.length})</h2>
             <p className="text-xs text-slate-500">
-              The logo position for these hats was uncertain. The box shows where a 2 in logo lands. Nudge it and save; the sync won&apos;t overwrite your change.
+              The logo position for these hats was uncertain. The box shows where a 2 in logo lands. Nudge it and save.
             </p>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {review.map((s) => (
@@ -245,7 +145,7 @@ export default function HatCatalogAdminPage() {
             <table className="w-full text-sm">
               <thead className="text-xs text-slate-500 text-left">
                 <tr>
-                  {['Style', 'Name', 'Shape', 'Profile', 'Colors', 'Logo position', 'Checked', 'Active'].map((h) => (
+                  {['Style', 'Name', 'Shape', 'Profile', 'Colors', 'Logo position', 'Active'].map((h) => (
                     <th key={h} className="px-3 py-2 font-semibold">{h}</th>
                   ))}
                 </tr>
@@ -263,7 +163,6 @@ export default function HatCatalogAdminPage() {
                       <td className="px-3 py-2 text-xs">
                         {!g ? 'Not measured' : g.is_override ? 'Adjusted by admin' : g.needs_review ? 'Needs review' : `Calculated (${Math.round(g.confidence * 100)}%)`}
                       </td>
-                      <td className="px-3 py-2 tabular-nums text-xs">{fmt(s.last_checked_at)}</td>
                       <td className="px-3 py-2">{s.is_active ? 'Yes' : 'No'}</td>
                     </tr>
                   )

@@ -25,14 +25,10 @@ const STATUS: Record<SavedConcept['status'], { label: string; className: string 
   archived: { label: 'Archived', className: 'border-slate-200 bg-slate-50 text-slate-600' },
 }
 
-/** Saved before concepts existed (hat_mockups). Read-only. */
-type OldMockup = { id: string; title: string; image_url: string; realism_image_url: string | null; created_at: string }
-
 /** Versioned Richardson concepts on the customer record. */
 export function CustomerMockupsGrid({ customerId }: { customerId: string }) {
   const router = useRouter()
   const [items, setItems] = useState<SavedConcept[] | null>(null)
-  const [oldMockups, setOldMockups] = useState<OldMockup[]>([])
   const [workingId, setWorkingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -44,13 +40,6 @@ export function CustomerMockupsGrid({ customerId }: { customerId: string }) {
         setItems([])
         setError(reason.message)
       })
-  }, [customerId])
-
-  useEffect(() => {
-    fetch(`/api/marketing/mockups?customer_id=${customerId}`)
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Could not load earlier mockups'))))
-      .then(setOldMockups)
-      .catch((reason) => setError(reason.message))
   }, [customerId])
 
   async function duplicate(id: string) {
@@ -115,22 +104,6 @@ export function CustomerMockupsGrid({ customerId }: { customerId: string }) {
             )
           })}
         </div>
-      )}
-      {oldMockups.length > 0 && (
-        <>
-          <h3 className="pt-2 text-sm font-semibold text-slate-700">Earlier mockups ({oldMockups.length})</h3>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {oldMockups.map((mockup) => (
-              <a key={mockup.id} href={mockup.realism_image_url ?? mockup.image_url} target="_blank" rel="noopener noreferrer" className="overflow-hidden rounded-[10px] border border-purple-100 bg-white hover:border-purple-300">
-                <img src={mockup.realism_image_url ?? mockup.image_url} alt={mockup.title} className="aspect-square w-full bg-white object-contain" />
-                <div className="p-3 text-sm">
-                  <div className="truncate font-semibold text-slate-800" title={mockup.title}>{mockup.title}</div>
-                  <div className="text-xs text-slate-500">{new Date(mockup.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-                </div>
-              </a>
-            ))}
-          </div>
-        </>
       )}
     </div>
   )

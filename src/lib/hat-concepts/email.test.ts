@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultConceptEmail, renderConceptEmailHtml } from './email'
+import { defaultConceptEmail, renderConceptEmailHtml, withGreeting } from './email'
 
 describe('hat concept email', () => {
   it('keeps pricing explicitly unconfirmed', () => {
@@ -13,6 +13,12 @@ describe('hat concept email', () => {
     })
     expect(draft.body).toContain('Pricing and availability still need to be confirmed')
     expect(draft.body).toContain('48 hats')
+  })
+
+  it('moves the greeting to the new recipient and leaves custom openings alone', () => {
+    expect(withGreeting('Hi Sam,\n\nBody', 'Bob')).toBe('Hi Bob,\n\nBody')
+    expect(withGreeting('Hi Sam,\n\nBody', null)).toBe('Hello,\n\nBody')
+    expect(withGreeting('Morning all\n\nBody', 'Bob')).toBe('Morning all\n\nBody')
   })
 
   it('escapes employee-edited text and concept data', () => {
