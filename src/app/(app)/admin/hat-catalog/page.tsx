@@ -13,6 +13,11 @@ type Sync = {
   colors_seen: number
   requests_made: number
   next_delay_ms: number
+  new_count: number
+  changed_count: number
+  unchanged_count: number
+  failed_count: number
+  newly_missing_count: number
   errors: { message: string; url?: string }[]
 }
 type Geometry = {
@@ -104,7 +109,7 @@ export default function HatCatalogAdminPage() {
 
   return (
     <>
-      <PageHeader title="Hat Catalog" subtitle="RushOrderTees catalog sync, placement rules and starter prompts" />
+      <PageHeader title="Hat Catalog" subtitle="Richardson catalog sync, placement rules and starter prompts" />
       <div className="w-full p-6 space-y-8">
         {notice && <div className="text-sm rounded-lg px-3 py-2 bg-purple-50 text-purple-800">{notice}</div>}
 
@@ -128,7 +133,7 @@ export default function HatCatalogAdminPage() {
             <table className="w-full text-sm">
               <thead className="text-xs text-slate-500 text-left">
                 <tr>
-                  {['Started', 'Finished', 'Trigger', 'Status', 'Styles', 'Colors', 'Requests', 'Next delay', 'Last error'].map((h) => (
+                  {['Started', 'Finished', 'Trigger', 'Status', 'Results', 'Styles', 'Colors', 'Requests', 'Next delay', 'Last error'].map((h) => (
                     <th key={h} className="px-3 py-2 font-semibold">{h}</th>
                   ))}
                 </tr>
@@ -136,7 +141,7 @@ export default function HatCatalogAdminPage() {
               <tbody>
                 {data.syncs.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-3 py-6 text-center text-slate-400">No syncs yet. Click &quot;Sync now&quot; to start the first one.</td>
+                    <td colSpan={10} className="px-3 py-6 text-center text-slate-400">No syncs yet. Click &quot;Sync now&quot; to start the first one.</td>
                   </tr>
                 )}
                 {data.syncs.map((s) => (
@@ -146,6 +151,9 @@ export default function HatCatalogAdminPage() {
                     <td className="px-3 py-2">{s.trigger}</td>
                     <td className="px-3 py-2">
                       <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_STYLE[s.status] ?? ''}`}>{s.status}</span>
+                    </td>
+                    <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap" title={`${s.unchanged_count} unchanged; ${s.newly_missing_count} newly missing`}>
+                      {s.new_count} new · {s.changed_count} changed · {s.failed_count} failed
                     </td>
                     <td className="px-3 py-2 tabular-nums">{s.styles_seen}</td>
                     <td className="px-3 py-2 tabular-nums">{s.colors_seen}</td>

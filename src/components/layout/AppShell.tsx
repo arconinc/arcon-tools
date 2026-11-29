@@ -197,7 +197,7 @@ function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Recor
         { href: '/marketing', label: 'Dashboard', icon: CrmDashIcon, adminMatch: true },
         { href: '/marketing/calendar', label: 'Calendar', icon: CalendarIcon, adminMatch: true },
         { href: '/marketing/specs', label: 'Spec Samples', icon: SpecSampleIcon, adminMatch: true },
-        { href: '/marketing/mockups', label: 'Hat Mockups', icon: SpecSampleIcon, adminMatch: true },
+        { href: '/marketing/mockups', label: 'Hat Concepts', icon: SpecSampleIcon, adminMatch: true },
         { href: '/admin/specs/ideas', label: 'Spec Ideas', icon: SpecSampleIcon, adminOnly: true, adminMatch: true },
         { href: '/marketing/vendor-relations', label: 'Vendor Relations', icon: BuildingIcon, adminMatch: true },
         { href: '/marketing/self-promo', label: 'Self-promo', icon: MegaphoneIcon, adminMatch: true },

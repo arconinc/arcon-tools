@@ -16,10 +16,11 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}))
   const sel = parseSelection(body.selection)
+  if (!sel.customerId) return badRequest('Pick a customer first')
   if (!isRenderable(sel)) return badRequest('Pick a hat color, a logo and a decoration method first')
 
   try {
-    const r = await renderMockup(createAdminClient(), sel)
+    const r = await renderMockup(createAdminClient(), sel, 800, sel.customerId)
     return ok({
       dataUrl: toDataUrl(r.image),
       title: r.title,

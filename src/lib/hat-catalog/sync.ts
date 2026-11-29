@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs'
+import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { computeGeometry, mergeGeometry } from '@/lib/hat-mockup/geometry'
 import { ensureBlankImage, geometryLightness, type HatColorRow, type HatStyleRow } from '@/lib/hat-mockup/service'
@@ -94,8 +95,14 @@ async function claimSync(db: Db, trigger: 'cron' | 'manual') {
   return { sync: data }
 }
 
-async function saveProduct(db: Db, p: ParsedProduct, brand: string, headers: Headers): Promise<{ styleId: string; colors: number; needsGeometry: boolean }> {
+function productHash(p: ParsedProduct): string {
+  return createHash('sha256').update(JSON.stringify(p)).digest('hex')
+}
+
+async function saveProduct(db: Db, p: ParsedProduct, brand: string, headers: Headers): Promise<{ styleId: string; colors: number; needsGeometry: boolean; outcome: 'new' | 'changed' | 'unchanged' }> {
   const nowIso = new Date().toISOString()
+  const hash = productHash(p)
+  const { data: previous } = await db.from('hat_styles').select('id, source_hash').eq('vendor', VENDOR).eq('slug', p.path).maybeSingle()
   const { data: style, error } = await db
     .from('hat_styles')
     .upsert(
@@ -112,8 +119,13 @@ async function saveProduct(db: Db, p: ParsedProduct, brand: string, headers: Hea
         profile: p.profile,
         details: p.details,
         price_breaks: p.priceBreaks,
+        source_product_id: p.styleNumber,
+        source_hash: hash,
         default_color_code: p.defaultColorCode,
         is_active: true,
+        last_seen_at: nowIso,
+        missing_sync_count: 0,
+        inventory_status: 'unverified',
         last_crawled_at: nowIso,
         last_checked_at: nowIso,
         etag: headers.get('etag'),
@@ -127,7 +139,21 @@ async function saveProduct(db: Db, p: ParsedProduct, brand: string, headers: Hea
   if (error || !style) throw new Error(`Saving ${p.path}: ${error?.message}`)
 
   const { error: cErr } = await db.from('hat_colors').upsert(
-    p.colors.map((c) => ({ style_id: style.id, color_code: c.code, name: c.name, hex: c.hex, hex_secondary: c.hexSecondary, is_active: true })),
+    p.colors.map((c) => ({
+      style_id: style.id,
+      color_code: c.code,
+      source_color_id: c.code,
+      name: c.name,
+      hex: c.hex,
+      hex_secondary: c.hexSecondary,
+      image_views: {
+        front: `${SITE_ORIGIN.replace('www.', 'img.')}/modelImages/${p.styleNumber.toLowerCase()}_${c.code}_fr.jpg`,
+        side: `${SITE_ORIGIN.replace('www.', 'img.')}/modelImages/${p.styleNumber.toLowerCase()}_${c.code}_sd.jpg`,
+        back: `${SITE_ORIGIN.replace('www.', 'img.')}/modelImages/${p.styleNumber.toLowerCase()}_${c.code}_bk.jpg`,
+      },
+      inventory_status: 'unverified',
+      is_active: true,
+    })),
     { onConflict: 'style_id,color_code' },
   )
   if (cErr) throw new Error(`Saving colors for ${p.path}: ${cErr.message}`)
@@ -144,7 +170,12 @@ async function saveProduct(db: Db, p: ParsedProduct, brand: string, headers: Hea
   }
 
   const { data: geo } = await db.from('hat_style_geometry').select('style_id').eq('style_id', style.id).maybeSingle()
-  return { styleId: style.id, colors: p.colors.length, needsGeometry: !geo }
+  return {
+    styleId: style.id,
+    colors: p.colors.length,
+    needsGeometry: !geo,
+    outcome: !previous ? 'new' : previous.source_hash === hash ? 'unchanged' : 'changed',
+  }
 }
 
 async function measureStyle(db: Db, fetcher: PoliteFetcher, styleId: string) {
@@ -190,11 +221,17 @@ export async function runSyncBatch(trigger: 'cron' | 'manual'): Promise<SyncOutc
   let runErrors = 0
   let stylesSeen = sync.styles_seen ?? 0
   let colorsSeen = sync.colors_seen ?? 0
+  let newCount = sync.new_count ?? 0
+  let changedCount = sync.changed_count ?? 0
+  let unchangedCount = sync.unchanged_count ?? 0
+  let failedCount = sync.failed_count ?? 0
+  let newlyMissingCount = sync.newly_missing_count ?? 0
   let rateLimited: RateLimited | null = null
   let status: 'ok' | 'paused' | 'failed' = 'paused'
 
   const recordError = (message: string, url?: string) => {
     errors.push({ message, url, at: new Date().toISOString() })
+    failedCount++
     if (++runErrors >= MAX_ERRORS_PER_RUN) throw new SyncFailure(`${runErrors} errors in one run`)
   }
 
@@ -242,22 +279,30 @@ export async function runSyncBatch(trigger: 'cron' | 'manual'): Promise<SyncOutc
         .maybeSingle()
 
       if (existing?.last_checked_at && existing.last_checked_at > daysAgo(RECHECK_AFTER_DAYS)) {
+        await db.from('hat_styles').update({ last_seen_at: new Date().toISOString(), missing_sync_count: 0, is_active: true }).eq('id', existing.id)
         cursor.seen.push(next.path) // checked this week; no request
         continue
       }
       const url = SITE_ORIGIN + next.path
       const res = await fetcher.get(url, { etag: existing?.etag, lastModified: existing?.last_modified })
       if (res.status === 304 && existing) {
-        await db.from('hat_styles').update({ last_checked_at: new Date().toISOString(), is_active: true }).eq('id', existing.id)
+        await db.from('hat_styles').update({ last_checked_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), missing_sync_count: 0, is_active: true }).eq('id', existing.id)
+        unchangedCount++
+        await db.from('hat_catalog_sync_items').insert({ sync_id: sync.id, style_id: existing.id, source_url: url, outcome: 'unchanged' })
       } else if (res.status === 200) {
         const parsed = parseProduct(await res.text(), next.path)
         if (!parsed) throw new SyncFailure(`Could not read product data on ${url}; the page layout may have changed`)
         const saved = await saveProduct(db, parsed, next.brand, res.headers)
         stylesSeen++
         colorsSeen += saved.colors
+        if (saved.outcome === 'new') newCount++
+        else if (saved.outcome === 'changed') changedCount++
+        else unchangedCount++
+        await db.from('hat_catalog_sync_items').insert({ sync_id: sync.id, style_id: saved.styleId, source_url: url, outcome: saved.outcome })
         if (saved.needsGeometry && !cursor.geometry.includes(saved.styleId)) cursor.geometry.push(saved.styleId)
       } else {
         recordError(`HTTP ${res.status}`, url)
+        await db.from('hat_catalog_sync_items').insert({ sync_id: sync.id, style_id: existing?.id ?? null, source_url: url, outcome: 'failed', message: `HTTP ${res.status}` })
       }
       cursor.seen.push(next.path)
     }
@@ -265,9 +310,21 @@ export async function runSyncBatch(trigger: 'cron' | 'manual'): Promise<SyncOutc
     if (cursor.phase === 'deactivate') {
       const seen = new Set(cursor.seen)
       for (const brand of new Set(LISTINGS.map((l) => l.brand))) {
-        const { data: rows } = await db.from('hat_styles').select('id, slug').eq('vendor', VENDOR).eq('brand', brand).eq('is_active', true)
-        const gone = (rows ?? []).filter((r) => !seen.has(r.slug)).map((r) => r.id)
-        if (gone.length) await db.from('hat_styles').update({ is_active: false }).in('id', gone)
+        const { data: rows } = await db.from('hat_styles').select('id, slug, url, missing_sync_count').eq('vendor', VENDOR).eq('brand', brand).eq('is_active', true)
+        const gone = (rows ?? []).filter((r) => !seen.has(r.slug))
+        for (const row of gone) {
+          const missing = (row.missing_sync_count ?? 0) + 1
+          const deactivate = missing >= 2
+          await db.from('hat_styles').update({ missing_sync_count: missing, is_active: !deactivate }).eq('id', row.id)
+          if (!deactivate) newlyMissingCount++
+          await db.from('hat_catalog_sync_items').insert({
+            sync_id: sync.id,
+            style_id: row.id,
+            source_url: row.url,
+            outcome: deactivate ? 'deactivated' : 'newly_missing',
+            message: deactivate ? 'Absent from two completed listing crawls' : 'Absent from one completed listing crawl; cached record preserved',
+          })
+        }
       }
       const { data: unmeasured } = await db.from('hat_styles').select('id, hat_style_geometry(style_id)').eq('vendor', VENDOR).eq('is_active', true)
       for (const s of unmeasured ?? []) {
@@ -317,6 +374,11 @@ export async function runSyncBatch(trigger: 'cron' | 'manual'): Promise<SyncOutc
       colors_seen: colorsSeen,
       requests_made: (sync.requests_made ?? 0) + requests,
       next_delay_ms: nextDelay(sync.next_delay_ms ?? MIN_DELAY_MS, !!rateLimited, rateLimited?.retryAfterMs),
+      new_count: newCount,
+      changed_count: changedCount,
+      unchanged_count: unchangedCount,
+      failed_count: failedCount,
+      newly_missing_count: newlyMissingCount,
       finished_at: status === 'paused' ? null : new Date().toISOString(),
     })
     .eq('id', sync.id)

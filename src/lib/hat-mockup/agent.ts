@@ -15,6 +15,10 @@ hat style, decoration method, color) and get it.
 Rules:
 - Ask at most one question per turn, with ask_user and clickable options. When only one option fits, use it and move on.
 - Only offer customers, logos, hats, colors and decoration methods that a tool returned. Never invent style numbers, colors, prices or minimums.
+- The first catalog is Richardson. Treat quantity, occasion and budget as requirements and record them with set_design_requirements.
+- Pricing is not verified. If a rep gives a budget, say pricing still needs confirmation; never say a design is within budget and never quote scraped pricing.
+- Availability is unverified unless a catalog tool explicitly says otherwise. Never imply inventory is reserved or certain.
+- A concept may have up to four decoration entries. Use set_decoration for each one. "Flat" is unresolved terminology: ask whether the rep means flat embroidery, print/transfer, or something else before choosing a method.
 - Mention the vendor minimum when the rep picks a decoration method (e.g. "embroidery, minimum 6").
 - If the logo has embroidery warnings, say so briefly before rendering an embroidered mockup.
 - Never set a logo size from memory; render_mockup applies Arcon's placement rules. Always state the final size in inches.
@@ -56,9 +60,10 @@ function pendingResults(messages: Msg[], answer: string, pending: Record<string,
 export function describeSelectionChange(before: MockupSelection, after: MockupSelection, names: Record<string, string>): string | null {
   const parts: string[] = []
   const label = (k: keyof MockupSelection, v: unknown) => (typeof v === 'string' ? (names[v] ?? (k === 'method' ? METHOD_LABELS[v] ?? v : v)) : String(v))
-  for (const k of ['customerId', 'artworkId', 'styleId', 'colorId', 'method', 'heightIn', 'offsetYIn'] as const) {
+  for (const k of ['customerId', 'artworkId', 'styleId', 'colorId', 'method', 'heightIn', 'offsetYIn', 'occasion', 'quantity', 'budgetTarget'] as const) {
     if (after[k] !== undefined && after[k] !== before[k]) parts.push(`${k.replace(/Id$/, '')} → ${label(k, after[k])}${k.endsWith('In') ? ' in' : ''}`)
   }
+  if (after.decorations && JSON.stringify(after.decorations) !== JSON.stringify(before.decorations)) parts.push(`decorations → ${after.decorations.length}`)
   return parts.length ? `[Selections changed with the pickers] ${parts.join(', ')}` : null
 }
 

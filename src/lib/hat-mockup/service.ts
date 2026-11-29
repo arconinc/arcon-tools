@@ -23,6 +23,7 @@ export type HatStyleRow = {
   price_breaks: { quantity: number; price_cents: number }[] | null
   default_color_code: string | null
   is_active: boolean
+  inventory_status?: 'unverified' | 'available' | 'limited' | 'unavailable'
 }
 
 export type HatColorRow = {
@@ -33,6 +34,7 @@ export type HatColorRow = {
   hex: string | null
   hex_secondary: string | null
   front_image_path: string | null
+  is_active: boolean
 }
 
 export type MockupSelection = {
@@ -44,6 +46,19 @@ export type MockupSelection = {
   method?: string | null
   heightIn?: number | null
   offsetYIn?: number | null
+  occasion?: string | null
+  quantity?: number | null
+  budgetTarget?: number | null
+  decorations?: DecorationSelection[]
+}
+
+export type DecorationSelection = {
+  artworkId?: string | null
+  location: 'front' | 'left' | 'right' | 'back'
+  method?: string | null
+  heightIn?: number | null
+  offsetYIn?: number | null
+  notes?: string | null
 }
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -170,9 +185,21 @@ export async function renderMockup(
   db: Db,
   sel: { colorId: string; artworkId: string; method: string; heightIn?: number | null; offsetYIn?: number | null },
   outputWidth = 800,
+  expectedCustomerId?: string | null,
 ): Promise<RenderResult> {
   const { style, color } = await loadStyleAndColor(db, sel.colorId)
   const artwork = await loadArtwork(db, sel.artworkId)
+  if (!style.is_active) throw new Error('That hat is no longer active in the catalog')
+  if (!color.is_active) throw new Error('That color is no longer active in the catalog')
+  if (style.brand !== 'Richardson') throw new Error('Only Richardson styles are available in this designer')
+  if (expectedCustomerId && artwork.customer_id !== expectedCustomerId) throw new Error("That artwork belongs to a different customer")
+  const { data: allowed } = await db
+    .from('hat_decoration_methods')
+    .select('id')
+    .eq('style_id', style.id)
+    .eq('method', sel.method)
+    .maybeSingle()
+  if (!allowed) throw new Error('That decoration method is not available for this hat')
   const [blank, logo, rule] = await Promise.all([ensureBlankImage(db, style, color), loadLogoPng(artwork), getRule(db, sel.method)])
   const geometry = await getGeometry(db, style, color, blank)
   const { image, placement } = await composeMockup({

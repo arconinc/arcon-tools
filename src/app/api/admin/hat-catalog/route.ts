@@ -12,12 +12,12 @@ export async function GET() {
   const [syncs, styles, rules, starters] = await Promise.all([
     db
       .from('hat_catalog_syncs')
-      .select('id, started_at, finished_at, trigger, status, styles_seen, colors_seen, requests_made, next_delay_ms, errors')
+      .select('id, started_at, finished_at, trigger, status, styles_seen, colors_seen, requests_made, next_delay_ms, errors, new_count, changed_count, unchanged_count, failed_count, newly_missing_count')
       .order('started_at', { ascending: false })
       .limit(10),
     db
       .from('hat_styles')
-      .select('id, brand, style_number, name, profile, silhouette, is_active, last_checked_at, hat_colors(count), hat_style_geometry(*)')
+      .select('id, brand, style_number, name, profile, silhouette, is_active, last_checked_at, missing_sync_count, inventory_status, hat_colors(count), hat_style_geometry(*)')
       .order('brand')
       .order('style_number'),
     db.from('hat_placement_rules').select('*').order('method'),

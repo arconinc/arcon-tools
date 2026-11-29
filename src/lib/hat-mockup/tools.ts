@@ -1,7 +1,8 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { canUseAsLogo, WARNING_LABELS, type ArtworkAnalysis } from '@/lib/artwork/logo'
-import { METHOD_LABELS, priceAt, renderMockup, suggestColors, toDataUrl, type HatStyleRow, type MockupSelection } from './service'
+import { placeDecoration } from './decorations'
+import { METHOD_LABELS, renderMockup, suggestColors, toDataUrl, type HatStyleRow, type MockupSelection } from './service'
 
 type Db = ReturnType<typeof createAdminClient>
 
@@ -47,28 +48,37 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: obj({ customer_id: str }, ['customer_id']),
   },
   {
-    name: 'list_customer_mockups',
-    description: "A customer's saved hat mockups, newest first, with the hat, color, logo, decoration and size used. Use for 'same as last time' requests.",
+    name: 'list_customer_concepts',
+    description: "A customer's saved, versioned hat concepts, newest first. Use for 'same as last time' requests.",
     input_schema: obj({ customer_id: str, limit: num }, ['customer_id']),
+  },
+  {
+    name: 'list_customer_contacts',
+    description: 'List active CRM contacts with email addresses for the selected customer. Use only when the rep is preparing to share a saved concept.',
+    input_schema: obj({ customer_id: str }, ['customer_id']),
+  },
+  {
+    name: 'set_design_requirements',
+    description: 'Record requirements stated by the rep. Budget is a target only: pricing is not verified and must never be promised.',
+    input_schema: obj({ occasion: str, quantity: num, budget_target_dollars: num }, []),
   },
   {
     name: 'search_hats',
     description:
-      'Search the saved hat catalog. All filters optional. Returns matching styles with ids, decoration methods and minimums, price at the quantity, profile, and color count. Never offer a hat that this tool did not return.',
+      'Search the saved Richardson catalog. All filters optional. Returns matching styles with ids, decoration methods and minimums, profile, color count, and inventory verification state. Never offer a hat that this tool did not return.',
     input_schema: obj(
       {
         text: { type: 'string', description: "Words to match in name, style number, details, or category, e.g. 'trucker', 'rope', '112', 'low profile'" },
         brand: str,
         method: { type: 'string', enum: Object.keys(METHOD_LABELS) },
-        quantity: { type: 'number', description: 'Order quantity; filters by vendor minimum and prices at this quantity' },
-        max_price_dollars: { type: 'number', description: 'Max blank+decoration price per hat at the quantity' },
+        quantity: { type: 'number', description: 'Order quantity; filters only by documented decoration minimums' },
       },
       [],
     ),
   },
   {
     name: 'get_hat',
-    description: 'Full details for one hat style: colors (ids, names, swatch hex), decoration methods and minimums, price breaks, profile, details.',
+    description: 'Full details for one Richardson hat style: colors, decoration methods and minimums, profile, details and unverified inventory state. Pricing is not returned.',
     input_schema: obj({ style_id: str }, ['style_id']),
   },
   {
@@ -80,6 +90,20 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     name: 'suggest_colors',
     description: "Colors of a style ranked by contrast with the logo's colors (best readability first).",
     input_schema: obj({ style_id: str, artwork_id: str, limit: num }, ['style_id']),
+  },
+  {
+    name: 'set_decoration',
+    description: 'Add or replace one decoration entry after the customer, hat and artwork are known. The current renderer supports the front view; side and back entries are saved as production notes without a rendered proof.',
+    input_schema: obj(
+      {
+        slot: { type: 'number', description: 'Zero-based decoration slot, 0 through 3' },
+        artwork_id: str,
+        location: { type: 'string', enum: ['front', 'left', 'right', 'back'] },
+        method: { type: 'string', enum: Object.keys(METHOD_LABELS) },
+        notes: str,
+      },
+      ['slot', 'artwork_id', 'location', 'method'],
+    ),
   },
   {
     name: 'render_mockup',
@@ -141,9 +165,9 @@ async function searchHats(db: Db, i: Input) {
   const brand = s(i, 'brand')?.toLowerCase()
   const method = s(i, 'method')
   const qty = n(i, 'quantity')
-  const maxCents = n(i, 'max_price_dollars') != null ? n(i, 'max_price_dollars')! * 100 : null
 
   const rows = ((data ?? []) as StyleWithJoins[]).filter((st) => {
+    if (st.brand.toLowerCase() !== 'richardson') return false
     const hay = [st.name, st.style_number, st.silhouette, st.profile ? `${st.profile} profile` : '', ...(st.categories ?? []), ...(st.details ?? [])]
       .join(' ')
       .toLowerCase()
@@ -152,7 +176,6 @@ async function searchHats(db: Db, i: Input) {
     const m = method ? st.hat_decoration_methods.find((d) => d.method === method) : null
     if (method && !m) return false
     if (qty != null && m?.minimum_quantity && qty < m.minimum_quantity) return false
-    if (maxCents != null && qty != null && (priceAt(st.price_breaks, qty) ?? Infinity) > maxCents) return false
     return true
   })
 
@@ -166,14 +189,16 @@ async function searchHats(db: Db, i: Input) {
       silhouette: st.silhouette,
       profile: st.profile,
       methods: st.hat_decoration_methods.map((d) => ({ method: d.method, minimum: d.minimum_quantity })),
-      price_each_dollars: qty != null ? (priceAt(st.price_breaks, qty) ?? 0) / 100 : undefined,
+      pricing: 'not_verified',
+      inventory: st.inventory_status ?? 'unverified',
       colors: st.hat_colors?.[0]?.count ?? 0,
     })),
   }
 }
 
 async function renderOne(ctx: ToolContext, sel: { colorId: string; artworkId: string; method: string; heightIn?: number | null; offsetYIn?: number | null }) {
-  const r = await renderMockup(ctx.db, sel)
+  if (!ctx.state.customerId) throw new Error('Pick a customer before rendering')
+  const r = await renderMockup(ctx.db, sel, 800, ctx.state.customerId)
   const id = `p${ctx.previews.length + 1}`
   ctx.previews.push({
     id,
@@ -222,16 +247,49 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
         }),
       }
     }
-    case 'list_customer_mockups': {
+    case 'list_customer_concepts': {
+      const id = need(input, 'customer_id')
+      const { data: concepts } = await db
+        .from('hat_concepts')
+        .select('id, title, status, current_version, updated_at')
+        .eq('customer_id', id)
+        .neq('status', 'archived')
+        .order('updated_at', { ascending: false })
+        .limit(Math.min(10, n(input, 'limit') ?? 5))
+      const conceptIds = (concepts ?? []).map((concept) => concept.id)
+      const { data: versions } = conceptIds.length
+        ? await db.from('hat_concept_versions').select('concept_id, version, requirements, catalog_snapshot, rendered_views').in('concept_id', conceptIds)
+        : { data: [] }
+      const byKey = new Map((versions ?? []).map((version) => [`${version.concept_id}:${version.version}`, version]))
+      ctx.activity.push('Looked up saved concepts')
+      return { concepts: (concepts ?? []).map((concept) => ({ ...concept, version: byKey.get(`${concept.id}:${concept.current_version}`) ?? null })) }
+    }
+    case 'list_customer_contacts': {
       const id = need(input, 'customer_id')
       const { data } = await db
-        .from('hat_mockups')
-        .select('id, title, method, placement, artwork_id, hat_color_id, created_at, hat_colors(name, style_id)')
+        .from('crm_contacts')
+        .select('id, first_name, last_name, title, email')
         .eq('customer_id', id)
-        .order('created_at', { ascending: false })
-        .limit(Math.min(10, n(input, 'limit') ?? 5))
-      ctx.activity.push('Looked up saved mockups')
-      return { mockups: data ?? [] }
+        .is('deleted_at', null)
+        .not('email', 'is', null)
+        .order('last_name')
+      ctx.activity.push('Loaded customer contacts')
+      return { contacts: data ?? [] }
+    }
+    case 'set_design_requirements': {
+      const occasion = s(input, 'occasion')
+      const quantity = n(input, 'quantity')
+      const budget = n(input, 'budget_target_dollars')
+      if (occasion) ctx.state.occasion = occasion.slice(0, 160)
+      if (quantity != null && Number.isInteger(quantity) && quantity > 0) ctx.state.quantity = quantity
+      if (budget != null && budget > 0) ctx.state.budgetTarget = Math.round(budget * 100) / 100
+      ctx.activity.push('Captured design requirements')
+      return {
+        occasion: ctx.state.occasion ?? null,
+        quantity: ctx.state.quantity ?? null,
+        budget_target_dollars: ctx.state.budgetTarget ?? null,
+        pricing_status: 'not_verified',
+      }
     }
     case 'search_hats': {
       ctx.activity.push('Searched the hat catalog')
@@ -239,7 +297,7 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
     }
     case 'get_hat': {
       const id = need(input, 'style_id')
-      const { data: st } = await db.from('hat_styles').select('*, hat_decoration_methods(method, minimum_quantity)').eq('id', id).single()
+      const { data: st } = await db.from('hat_styles').select('*, hat_decoration_methods(method, minimum_quantity)').eq('id', id).eq('brand', 'Richardson').eq('is_active', true).single()
       if (!st) throw new Error('Hat not found')
       const { data: colors } = await db.from('hat_colors').select('id, name, hex').eq('style_id', id).eq('is_active', true).order('name')
       ctx.state.styleId = id
@@ -252,7 +310,7 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
         silhouette: st.silhouette,
         details: st.details,
         methods: st.hat_decoration_methods,
-        price_breaks: (st.price_breaks ?? []).map((b: { quantity: number; price_cents: number }) => ({ quantity: b.quantity, dollars: b.price_cents / 100 })),
+        inventory: st.inventory_status ?? 'unverified',
         colors: (colors ?? []).map((c) => ({ color_id: c.id, name: c.name, hex: c.hex })),
       }
     }
@@ -270,6 +328,24 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       const r = await suggestColors(db, styleId, artworkId && UUID.test(artworkId) ? artworkId : null, Math.min(6, n(input, 'limit') ?? 3))
       return { total_colors: r.total, logo_colors: r.logoColors, suggestions: r.suggestions.map((c) => ({ color_id: c.id, name: c.name, hex: c.hex, contrast: c.contrast })) }
     }
+    case 'set_decoration': {
+      const artworkId = need(input, 'artwork_id')
+      const method = s(input, 'method') ?? ''
+      const requestedLocation = s(input, 'location') ?? 'front'
+      const slot = Math.max(0, Math.min(3, Math.floor(n(input, 'slot') ?? 0)))
+      const location = requestedLocation as 'front' | 'left' | 'right' | 'back'
+      if (!ctx.state.customerId || !ctx.state.styleId) throw new Error('Pick a customer and hat before adding decorations')
+      const [{ data: artwork }, { data: allowed }] = await Promise.all([
+        db.from('crm_artwork').select('customer_id').eq('id', artworkId).maybeSingle(),
+        db.from('hat_decoration_methods').select('id').eq('style_id', ctx.state.styleId).eq('method', method).maybeSingle(),
+      ])
+      if (!artwork || artwork.customer_id !== ctx.state.customerId) throw new Error('That artwork belongs to a different customer')
+      if (!allowed) throw new Error('That decoration method is not available for this hat')
+      const decoration = { artworkId, location, method, notes: s(input, 'notes') }
+      ctx.state.decorations = placeDecoration(ctx.state.decorations ?? [], decoration, slot)
+      ctx.activity.push(`Added ${location} decoration`)
+      return { decoration, rendered: location === 'front' }
+    }
     case 'render_mockup': {
       const sel = {
         colorId: need(input, 'color_id'),
@@ -280,6 +356,16 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       }
       const { r, id } = await renderOne(ctx, sel)
       Object.assign(ctx.state, { ...sel, styleId: r.style.id, heightIn: r.placement.heightIn, offsetYIn: r.placement.offsetYIn })
+      const decorations = [...(ctx.state.decorations ?? [])]
+      decorations[0] = {
+        artworkId: sel.artworkId,
+        location: 'front',
+        method: sel.method,
+        heightIn: r.placement.heightIn,
+        offsetYIn: r.placement.offsetYIn,
+        notes: decorations[0]?.notes ?? null,
+      }
+      ctx.state.decorations = decorations
       ctx.activity.push(`Rendered ${r.title}`)
       return {
         preview_id: id,

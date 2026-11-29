@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 
   try {
     // Re-render server-side at full size; never trust a client-supplied flat image.
-    const r = await renderMockup(db, sel, 1200)
+    const r = await renderMockup(db, sel, 1200, body.customer_id)
     const folder = `hat-mockups/${body.customer_id}`
     const flat = await upload(r.image, folder)
 

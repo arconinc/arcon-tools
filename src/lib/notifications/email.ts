@@ -10,6 +10,7 @@ export async function sendNotificationEmail(args: {
   to: string
   subject: string
   html: string
+  replyTo?: string
 }): Promise<EmailSendResult> {
   if (!process.env.RESEND_API_KEY) {
     return { ok: false, error: 'RESEND_API_KEY is not configured' }
@@ -34,6 +35,7 @@ export async function sendNotificationEmail(args: {
       to: finalTo,
       subject: finalSubject,
       html: finalHtml,
+      replyTo: args.replyTo,
     })
     if (error) {
       return { ok: false, error: error.message ?? 'Resend error' }

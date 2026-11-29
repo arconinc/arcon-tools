@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { ArtworkUploadModal } from '@/components/crm/customer/ArtworkUploadModal'
+import { HatConceptEmailPanel } from './HatConceptEmailPanel'
 import type { ArtworkItem } from '@/hooks/useArtwork'
 import { WARNING_LABELS, type ArtworkAnalysis } from '@/lib/artwork/warnings'
+import { designKey } from '@/lib/hat-mockup/decorations'
 
 type Selection = {
   customerId?: string | null
@@ -15,6 +17,24 @@ type Selection = {
   method?: string | null
   heightIn?: number | null
   offsetYIn?: number | null
+  occasion?: string | null
+  quantity?: number | null
+  budgetTarget?: number | null
+  decorations?: Decoration[]
+}
+type Decoration = {
+  artworkId?: string | null
+  location: 'front' | 'left' | 'right' | 'back'
+  method?: string | null
+  heightIn?: number | null
+  offsetYIn?: number | null
+  notes?: string | null
+}
+type InitialConcept = {
+  id: string | null
+  title: string
+  imageUrl: string | null
+  selection: Selection
 }
 type AskOption = { label: string; value: string; hex?: string | null }
 type Preview = { id: string; dataUrl: string; title: string; heightIn: number; widthIn: number; clamped: boolean; selection: Selection }
@@ -31,9 +51,12 @@ type Style = {
   style_number: string
   name: string
   profile: string | null
+  url: string
+  details: string[]
+  inventory_status: string
   hat_decoration_methods: { method: string; minimum_quantity: number | null }[]
 }
-type Color = { id: string; name: string; hex: string | null; hex_secondary: string | null }
+type Color = { id: string; name: string; hex: string | null; hex_secondary: string | null; front_image_url?: string | null; inventory_status?: string }
 type Artwork = ArtworkItem & { ai_analysis?: ArtworkAnalysis | null }
 type Current = { dataUrl: string; title: string; heightIn: number; widthIn: number; clamped: boolean }
 type Fidelity = { pass: boolean; pixel_diff: number; text_matches: boolean | null; colors_match: boolean | null; placement_ok: boolean | null; notes: string }
@@ -59,9 +82,11 @@ const post = <T,>(url: string, body: unknown) =>
 
 export function HatMockupAssistant({
   initialCustomer,
+  initialConcept,
   realismEnabled,
 }: {
   initialCustomer: { id: string; name: string } | null
+  initialConcept?: InitialConcept | null
   realismEnabled: boolean
 }) {
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -71,8 +96,16 @@ export function HatMockupAssistant({
   const [error, setError] = useState<string | null>(null)
   const [starters, setStarters] = useState<{ recent: string[]; team: string[] }>({ recent: [], team: [] })
 
-  const [sel, setSel] = useState<Selection>(initialCustomer ? { customerId: initialCustomer.id, customerName: initialCustomer.name } : {})
-  const [current, setCurrent] = useState<Current | null>(null)
+  const initialSelection = initialConcept?.selection ?? (initialCustomer ? { customerId: initialCustomer.id, customerName: initialCustomer.name } : {})
+  const [sel, setSel] = useState<Selection>(initialSelection)
+  const [conceptId, setConceptId] = useState<string | null>(initialConcept?.id ?? null)
+  const [current, setCurrent] = useState<Current | null>(initialConcept?.imageUrl ? {
+    dataUrl: initialConcept.imageUrl,
+    title: initialConcept.title,
+    heightIn: initialConcept.selection.heightIn ?? 0,
+    widthIn: 0,
+    clamped: false,
+  } : null)
   const [rendering, setRendering] = useState(false)
   const [compare, setCompare] = useState<Preview[]>([])
 
@@ -87,7 +120,10 @@ export function HatMockupAssistant({
   const [realism, setRealism] = useState<{ status: 'idle' | 'loading' | 'done'; dataUrl?: string | null; fidelity?: Fidelity | null; error?: string }>({ status: 'idle' })
   const [showRealistic, setShowRealistic] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState<{ title: string } | null>(null)
+  const [saved, setSaved] = useState<{ title: string; id: string; version: number } | null>(null)
+  const [emailOpen, setEmailOpen] = useState(false)
+  // Email always sends the last saved version, so it is blocked while the screen differs from it.
+  const [savedKey, setSavedKey] = useState<string | null>(initialConcept?.id ? designKey(initialConcept.selection) : null)
 
   const logRef = useRef<HTMLDivElement>(null)
   const renderSeq = useRef(0)
@@ -164,7 +200,18 @@ export function HatMockupAssistant({
       const r = await post<Current & { offsetYIn: number; styleId: string }>('/api/marketing/mockups/render', { selection: next })
       if (seq !== renderSeq.current) return
       setCurrent(r)
-      setSel((s) => ({ ...s, heightIn: r.heightIn, offsetYIn: r.offsetYIn, styleId: r.styleId }))
+      setSel((s) => {
+        const decorations = [...(s.decorations ?? [])]
+        decorations[0] = {
+          artworkId: s.artworkId ?? null,
+          location: 'front',
+          method: s.method ?? null,
+          heightIn: r.heightIn,
+          offsetYIn: r.offsetYIn,
+          notes: decorations[0]?.notes ?? null,
+        }
+        return { ...s, heightIn: r.heightIn, offsetYIn: r.offsetYIn, styleId: r.styleId, decorations }
+      })
       setRealism({ status: 'idle' })
       setShowRealistic(false)
       setSaved(null)
@@ -186,6 +233,18 @@ export function HatMockupAssistant({
     }
     if (patch.customerId !== undefined && patch.customerId !== sel.customerId) next.artworkId = null
     if (patch.artworkId !== undefined || patch.colorId !== undefined || patch.method !== undefined) next.heightIn = null
+    if (patch.artworkId !== undefined || patch.method !== undefined || patch.heightIn !== undefined || patch.offsetYIn !== undefined) {
+      const decorations = [...(next.decorations ?? [])]
+      decorations[0] = {
+        artworkId: next.artworkId ?? null,
+        location: 'front',
+        method: next.method ?? null,
+        heightIn: next.heightIn ?? null,
+        offsetYIn: next.offsetYIn ?? null,
+        notes: decorations[0]?.notes ?? null,
+      }
+      next.decorations = decorations
+    }
     setSel(next)
     setCompare([])
     render(next)
@@ -193,6 +252,16 @@ export function HatMockupAssistant({
 
   function adjust(dh: number, dy: number) {
     const next = { ...sel, heightIn: (sel.heightIn ?? 2) + dh, offsetYIn: (sel.offsetYIn ?? 0) + dy }
+    const decorations = [...(next.decorations ?? [])]
+    decorations[0] = {
+      artworkId: next.artworkId ?? null,
+      location: 'front',
+      method: next.method ?? null,
+      heightIn: next.heightIn,
+      offsetYIn: next.offsetYIn,
+      notes: decorations[0]?.notes ?? null,
+    }
+    next.decorations = decorations
     setSel(next)
     render(next)
   }
@@ -258,14 +327,16 @@ export function HatMockupAssistant({
     setSaving(true)
     setError(null)
     try {
-      const useRealism = showRealistic && realism.dataUrl && realism.fidelity?.pass
-      const r = await post<{ title: string }>('/api/marketing/mockups', {
+      const r = await post<{ id: string; title: string; version: number }>('/api/marketing/hat-concepts', {
         session_id: sessionId,
         customer_id: customerId,
+        concept_id: conceptId,
         selection: sel,
-        realism: useRealism ? { data_url: realism.dataUrl, fidelity: realism.fidelity } : undefined,
+        status: 'ready_to_share',
       })
-      setSaved({ title: r.title })
+      setConceptId(r.id)
+      setSaved(r)
+      setSavedKey(designKey(sel))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -276,6 +347,8 @@ export function HatMockupAssistant({
   function reset() {
     setSessionId(null)
     setMessages([])
+    setConceptId(null)
+    setSavedKey(null)
     setCurrent(null)
     setCompare([])
     setSaved(null)
@@ -284,9 +357,48 @@ export function HatMockupAssistant({
     setCustomerQuery(initialCustomer?.name ?? '')
   }
 
-  const shown = showRealistic && realism.dataUrl ? realism.dataUrl : current?.dataUrl
+  const unsaved = savedKey !== designKey(sel)
+  const selectedColor = colors.find((color) => color.id === sel.colorId)
+  const shown = showRealistic && realism.dataUrl ? realism.dataUrl : current?.dataUrl ?? selectedColor?.front_image_url ?? null
   const methodInfo = style?.hat_decoration_methods.find((m) => m.method === sel.method)
   const warnings = (logo?.ai_analysis?.warnings ?? []).map((w) => WARNING_LABELS[w])
+  const decorations: Decoration[] = sel.decorations?.length
+    ? sel.decorations
+    : sel.artworkId || sel.method
+      ? [{ artworkId: sel.artworkId, method: sel.method, location: 'front', heightIn: sel.heightIn, offsetYIn: sel.offsetYIn }]
+      : []
+
+  function updateDecoration(index: number, patch: Partial<Decoration>) {
+    const nextDecorations = [...decorations]
+    nextDecorations[index] = { ...nextDecorations[index], ...patch, location: index === 0 ? 'front' : (patch.location ?? nextDecorations[index].location) }
+    const next: Selection = { ...sel, decorations: nextDecorations }
+    if (index === 0) {
+      next.artworkId = nextDecorations[0].artworkId
+      next.method = nextDecorations[0].method
+      next.heightIn = nextDecorations[0].heightIn
+      next.offsetYIn = nextDecorations[0].offsetYIn
+    }
+    setSel(next)
+    setSaved(null)
+    if (index === 0 && (patch.artworkId !== undefined || patch.method !== undefined)) render(next)
+  }
+
+  function addDecoration() {
+    if (!renderable || decorations.length >= 4) return
+    const used = new Set(decorations.map((d) => d.location))
+    const location = (['left', 'right', 'back'] as const).find((value) => !used.has(value)) ?? 'back'
+    setSel((value) => ({
+      ...value,
+      decorations: [...decorations, { artworkId: value.artworkId, method: value.method, location, notes: '' }],
+    }))
+    setSaved(null)
+  }
+
+  function removeDecoration(index: number) {
+    if (index === 0) return
+    setSel((value) => ({ ...value, decorations: decorations.filter((_, itemIndex) => itemIndex !== index) }))
+    setSaved(null)
+  }
 
   return (
     <div className="w-full p-4 space-y-3">
@@ -398,7 +510,7 @@ export function HatMockupAssistant({
                 <img src={shown} alt={current?.title ?? 'Hat mockup'} className={`w-full h-full object-contain ${rendering ? 'opacity-60' : ''}`} />
               ) : (
                 <div className="absolute inset-0 grid place-items-center text-sm text-slate-400 p-6 text-center">
-                  The mockup appears here as you narrow down the hat.
+                  The Richardson product image appears here as you narrow down the hat.
                 </div>
               )}
             </div>
@@ -510,6 +622,32 @@ export function HatMockupAssistant({
               </label>
             </div>
 
+            <div className="rounded-[10px] border border-purple-100 bg-purple-50/40 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-purple-950">Design brief</h3>
+                  <p className="text-xs text-purple-950/70">Budget is captured as a target only; pricing remains unconfirmed.</p>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-slate-700">
+                  Occasion or use
+                  <input value={sel.occasion ?? ''} onChange={(event) => { setSel((value) => ({ ...value, occasion: event.target.value || null })); setSaved(null) }} placeholder="Golf outing" className="mt-1 w-full rounded-lg border border-purple-100 bg-white px-2.5 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Quantity
+                  <input value={sel.quantity ?? ''} onChange={(event) => { setSel((value) => ({ ...value, quantity: event.target.value ? Math.max(1, Number(event.target.value)) : null })); setSaved(null) }} type="number" min="1" inputMode="numeric" placeholder="48" className="mt-1 w-full rounded-lg border border-purple-100 bg-white px-2.5 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Budget target / hat
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-500">$</span>
+                    <input value={sel.budgetTarget ?? ''} onChange={(event) => { setSel((value) => ({ ...value, budgetTarget: event.target.value ? Math.max(0.01, Number(event.target.value)) : null })); setSaved(null) }} type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="20.00" className="w-full rounded-lg border border-purple-100 bg-white py-1.5 pl-6 pr-2.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
+                  </div>
+                </label>
+              </div>
+            </div>
+
             {colors.length > 0 && (
               <div>
                 <span className="text-xs font-semibold text-slate-500">Color ({colors.length})</span>
@@ -527,6 +665,53 @@ export function HatMockupAssistant({
                   ))}
                 </div>
                 {sel.colorId && <p className="text-xs text-slate-500 mt-1">{colors.find((c) => c.id === sel.colorId)?.name}</p>}
+              </div>
+            )}
+
+            {renderable && (
+              <div className="space-y-2 border-t border-purple-100 pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Decorations</h3>
+                    <p className="text-xs text-slate-600">The front is previewed. Side and back entries are saved for production review.</p>
+                  </div>
+                  <button type="button" onClick={addDecoration} disabled={decorations.length >= 4} className="rounded-lg border border-purple-200 bg-white px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-40">Add decoration</button>
+                </div>
+                <div className="space-y-2">
+                  {decorations.map((decoration, index) => (
+                    <div key={`${index}-${decoration.location}`} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                      <label className="text-xs font-semibold text-slate-600">
+                        Location
+                        {index === 0 ? (
+                          <span className="mt-1 block rounded-lg bg-purple-50 px-2.5 py-2 text-purple-800">Front</span>
+                        ) : (
+                          <select value={decoration.location} onChange={(event) => updateDecoration(index, { location: event.target.value as Decoration['location'] })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300">
+                            <option value="left">Left</option><option value="right">Right</option><option value="back">Back</option>
+                          </select>
+                        )}
+                      </label>
+                      <label className="text-xs font-semibold text-slate-600">
+                        Artwork
+                        <select value={decoration.artworkId ?? ''} onChange={(event) => updateDecoration(index, { artworkId: event.target.value || null })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300">
+                          {!decoration.artworkId && <option value="">Choose artwork</option>}
+                          {logos.filter((item) => !item.is_drive_link && !item.dropbox_url).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold text-slate-600">
+                        Method
+                        <select value={decoration.method ?? ''} onChange={(event) => updateDecoration(index, { method: event.target.value || null })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300">
+                          {!decoration.method && <option value="">Choose method</option>}
+                          {(style?.hat_decoration_methods ?? []).map((item) => <option key={item.method} value={item.method}>{METHOD_LABELS[item.method] ?? item.method}</option>)}
+                        </select>
+                      </label>
+                      {index > 0 && <button type="button" onClick={() => removeDecoration(index)} className="self-end rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Remove</button>}
+                      <label className="text-xs font-semibold text-slate-600 sm:col-span-full">
+                        Production notes
+                        <input value={decoration.notes ?? ''} onChange={(event) => updateDecoration(index, { notes: event.target.value })} placeholder={index === 0 ? 'Optional notes for the front decoration' : 'Size, position or production intent'} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-normal focus:outline-none focus:ring-2 focus:ring-purple-300" />
+                      </label>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -554,6 +739,14 @@ export function HatMockupAssistant({
               </dl>
             )}
 
+            {style && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <a href={style.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-purple-700 hover:underline">Open supplier product page</a>
+                <span aria-hidden="true">·</span>
+                <span>Inventory: {style.inventory_status === 'unverified' ? 'not verified' : style.inventory_status}</span>
+              </div>
+            )}
+
             {renderable && (
               <div className="flex flex-wrap gap-2">
                 <AdjustButton label="Smaller" onClick={() => adjust(-SIZE_STEP, 0)} disabled={rendering} />
@@ -573,8 +766,13 @@ export function HatMockupAssistant({
                   disabled={saving || rendering || !current}
                   className="ml-auto px-3 py-1.5 bg-purple-700 text-white rounded-lg text-sm font-semibold disabled:opacity-40"
                 >
-                  {saving ? 'Saving…' : 'Save to customer'}
+                  {saving ? 'Saving…' : conceptId ? 'Save new version' : 'Save concept'}
                 </button>
+                {conceptId && (
+                  <button type="button" onClick={() => setEmailOpen(true)} disabled={saving || rendering || unsaved} title={unsaved ? 'Save your changes before emailing' : undefined} className="rounded-lg border border-purple-200 bg-white px-3 py-1.5 text-sm font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-40">
+                    Prepare email
+                  </button>
+                )}
               </div>
             )}
 
@@ -593,23 +791,23 @@ export function HatMockupAssistant({
               </div>
             )}
 
-            {saved && (
-              <div className="text-sm rounded-lg px-3 py-2 border border-green-600 bg-green-50 text-green-700">
-                Saved as <b>{saved.title}</b>.{' '}
-                {sel.customerId && (
-                  <Link className="text-purple-700 font-semibold" href={`/sales/customers/${sel.customerId}`}>
-                    Open customer
-                  </Link>
-                )}
+            {conceptId && unsaved && (
+              <div className="text-xs rounded-lg px-3 py-2 bg-amber-50 text-amber-800">Unsaved changes. Save a new version before emailing.</div>
+            )}
+
+            {saved && !unsaved && (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-green-600 bg-green-50 px-3 py-2 text-sm text-green-800">
+                <span>Saved as <b>{saved.title}</b>.</span>
+                {sel.customerId && <Link className="font-semibold text-purple-700" href={`/sales/customers/${sel.customerId}`}>Open customer</Link>}
               </div>
             )}
 
             {error && <div className="text-sm rounded-lg px-3 py-2 bg-red-50 text-red-700">{error}</div>}
 
             <p className="text-xs text-slate-500 bg-purple-50 border border-slate-200 rounded-lg px-3 py-2">
-              <b className="text-slate-700">Catalog source:</b> RushOrderTees saved copy
+              <b className="text-slate-700">Catalog source:</b> Richardson products in The Arc&apos;s cached catalog
               {syncedAt ? `, synced ${new Date(syncedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}. Mockups
-              are not production proofs; artwork approval stays with a person.
+              are concepts, not production proofs. Availability and pricing require human confirmation.
             </p>
           </div>
         </section>
@@ -627,6 +825,7 @@ export function HatMockupAssistant({
           }}
         />
       )}
+      {conceptId && <HatConceptEmailPanel conceptId={conceptId} open={emailOpen} onClose={() => setEmailOpen(false)} />}
     </div>
   )
 }

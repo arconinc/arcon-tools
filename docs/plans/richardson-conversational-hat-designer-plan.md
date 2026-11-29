@@ -180,3 +180,41 @@ Avoid making the email workflow depend on pricing. The design snapshot should su
 - Apply the repository's server route authentication rules before privileged Supabase access.
 - Every new public-schema table must have RLS enabled and access policies that match the employee-only application model.
 - Do not run development server, build, or lint commands autonomously; employees manually validate UI changes.
+
+## Implementation record — 2026-11-29
+
+Phases 0–4 are implemented for an internal pilot. Phase 5 remains an operational pilot and feedback loop rather than a code-only milestone.
+
+### Phase 0 decisions
+
+- The initial catalog uses Richardson products exposed through the existing RushOrderTees brand and product pages. Design sessions use The Arc's cache and never depend on a live supplier request.
+- Stable source identifiers are Richardson style number for products and supplier color code for colorways. Internal UUIDs remain the application identifiers.
+- The representative pilot is the active Richardson trucker catalog returned by the two configured listing pages. The existing fixtures cover the Richardson 112 and a representative listing.
+- Inventory remains `unverified` until a reliable, permitted source is confirmed. The UI and assistant must not imply stock certainty or reservation.
+- Supplier pricing is retained only as legacy source data. It is not returned by agent tools, used for candidate ranking, or included as a promise in saved concepts or email.
+- “Flat” remains unresolved. The assistant asks whether it means flat embroidery, print/transfer, or another method and does not create a production rule for the word by itself.
+
+### Crawl and change handling
+
+- Supplier access remains allowlisted, serialized, rate-limited, conditional-request aware, and governed by `robots.txt`.
+- Fetch and parse failures preserve the last valid cached record.
+- A style is marked newly missing after one completed listing crawl and deactivated only after two completed listing crawls omit it.
+- Per-style outcomes are recorded as new, changed, unchanged, failed, newly missing, or deactivated.
+
+### Pilot acceptance prompts
+
+For “I want some ideas for a black trucker hat for Varsity Properties,” the assistant should resolve the CRM customer, load only its artwork, search cached Richardson trucker styles, offer catalog-backed black colorways, ask one missing decision at a time, and render only after server validation.
+
+For “48 embroidered hats for a golf outing, something under $20,” the assistant should record quantity 48, the golf outing, embroidery, and the $20 budget target; state that pricing is not confirmed; and continue one question at a time without filtering by scraped price.
+
+### Phase 5 pilot checklist
+
+- Complete both acceptance prompts with at least two pilot employees.
+- Confirm picker changes and conversation changes stay synchronized.
+- Save, reopen, revise, and duplicate a concept without changing a previously shared version.
+- Save a front plus side or back decoration and confirm artwork, location, method, placement, and notes persist.
+- Review recipient, subject, message, and concept image before sending; confirm saving never sends email.
+- Force one failed email and retry the same record without creating duplicate successful-send history.
+- Review transcripts for incorrect customer, artwork, style, color, method, quantity, pricing, or availability claims.
+- Confirm sync health reports new, changed, unchanged, failed, and newly missing outcomes.
+- Record pilot feedback as issues before broad release.

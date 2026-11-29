@@ -36,12 +36,13 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}))
   const sel = parseSelection(body.selection)
+  if (!sel.customerId) return badRequest('Pick a customer first')
   if (!isRenderable(sel)) return badRequest('Render a mockup first')
   if (!underCap(guard.user.id)) return fail(429, `Daily limit of ${DAILY_CAP} realistic renders reached`)
 
   const db = createAdminClient()
   try {
-    const flat = await renderMockup(db, sel)
+    const flat = await renderMockup(db, sel, 800, sel.customerId)
     const logo = await loadLogoPng(await loadArtwork(db, sel.artworkId))
     const realistic = await sharp(await generateRealistic(flat.image, sel.method)).jpeg({ quality: 88 }).toBuffer()
     const fidelity = await checkFidelity({ flat: flat.image, realistic, placement: flat.placement, logo })
