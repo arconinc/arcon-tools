@@ -146,7 +146,8 @@ export async function composeMockup({ blank, logo, geometry, rule, heightIn, off
   const aspect = (lm.width ?? 1) / (lm.height ?? 1)
 
   const method = rule.method
-  const isPatch = method === 'leather_patch' || method === 'printed_patch'
+  // ponytail: applique draws like a fabric patch until Phase 4 gives it its own look.
+  const isPatch = method === 'leather_patch' || method === 'printed_patch' || method === 'applique'
   const p = placeLogo(geometry, rule, aspect, imgW, imgH, heightIn, offsetYIn)
 
   const layers: sharp.OverlayOptions[] = []

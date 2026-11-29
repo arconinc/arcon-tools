@@ -3,6 +3,15 @@ import type { DecorationSelection, MockupSelection } from './service'
 
 const MAX_DECORATIONS = 4
 
+/** Richardson's decoration names. */
+export const METHOD_LABELS: Record<string, string> = {
+  embroidery: 'Direct Embroidery',
+  leather_patch: 'Leather',
+  printed_patch: 'Patch',
+  printing: 'Transfer',
+  applique: 'Applique',
+}
+
 /**
  * Adds or replaces one decoration. Index 0 is reserved for the front (the only
  * rendered view), so a side or back added first never gets overwritten by a render.

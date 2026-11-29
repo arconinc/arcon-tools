@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { canUseAsLogo, WARNING_LABELS, type ArtworkAnalysis } from '@/lib/artwork/logo'
+import { summarizeStock, type SizeStock } from '@/lib/hat-catalog/richardson'
 import { placeDecoration } from './decorations'
 import { METHOD_LABELS, renderMockup, suggestColors, toDataUrl, type HatStyleRow, type MockupSelection } from './service'
 
@@ -156,6 +157,19 @@ type StyleWithJoins = HatStyleRow & {
   hat_colors: { count: number }[]
 }
 
+const COLOR_FIELDS = 'id, name, hex, stock, phaseout, inventory_checked_at'
+
+function colorResult(c: { id: string; name: string; hex: string | null; stock: SizeStock[] | null; phaseout: boolean; inventory_checked_at: string | null }) {
+  const stock = c.inventory_checked_at ? summarizeStock(c.stock) : null
+  return {
+    color_id: c.id,
+    name: c.name,
+    hex: c.hex,
+    closeout: c.phaseout,
+    stock: stock ? { oregon: stock.oregon, texas: stock.texas, next_available: stock.nextAvailable, as_of: c.inventory_checked_at!.slice(0, 10) } : 'unknown',
+  }
+}
+
 async function searchHats(db: Db, i: Input) {
   const { data } = await db
     .from('hat_styles')
@@ -299,7 +313,7 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       const id = need(input, 'style_id')
       const { data: st } = await db.from('hat_styles').select('*, hat_decoration_methods(method, minimum_quantity)').eq('id', id).eq('brand', 'Richardson').eq('is_active', true).single()
       if (!st) throw new Error('Hat not found')
-      const { data: colors } = await db.from('hat_colors').select('id, name, hex').eq('style_id', id).eq('is_active', true).order('name')
+      const { data: colors } = await db.from('hat_colors').select(COLOR_FIELDS).eq('style_id', id).eq('is_active', true).order('name')
       ctx.state.styleId = id
       ctx.activity.push(`Loaded colors for ${st.style_number}`)
       return {
@@ -311,15 +325,15 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
         details: st.details,
         methods: st.hat_decoration_methods,
         inventory: st.inventory_status ?? 'unverified',
-        colors: (colors ?? []).map((c) => ({ color_id: c.id, name: c.name, hex: c.hex })),
+        colors: (colors ?? []).map(colorResult),
       }
     }
     case 'find_colors': {
       const id = need(input, 'style_id')
       const words = (s(input, 'query') ?? '').toLowerCase().split(/[\s/,]+/).filter(Boolean)
-      const { data } = await db.from('hat_colors').select('id, name, hex').eq('style_id', id).eq('is_active', true)
+      const { data } = await db.from('hat_colors').select(COLOR_FIELDS).eq('style_id', id).eq('is_active', true)
       const matches = (data ?? []).filter((c) => words.every((w) => c.name.toLowerCase().includes(w)))
-      return { colors: matches.slice(0, 10).map((c) => ({ color_id: c.id, name: c.name, hex: c.hex })) }
+      return { colors: matches.slice(0, 10).map(colorResult) }
     }
     case 'suggest_colors': {
       const styleId = need(input, 'style_id')
@@ -346,7 +360,7 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       // The front is also the top-level selection that renders and saves.
       if (location === 'front') Object.assign(ctx.state, { artworkId, method, heightIn: null, offsetYIn: null })
       ctx.activity.push(`Added ${location} decoration`)
-      return { decoration, rendered: location === 'front' }
+      return { decoration, rendered: false, note: location === 'front' ? 'Call render_mockup to show it' : 'Saved as a production note; only the front renders' }
     }
     case 'render_mockup': {
       const sel = {

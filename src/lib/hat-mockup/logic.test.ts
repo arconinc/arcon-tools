@@ -43,7 +43,7 @@ describe('starters', () => {
 describe('describeSelectionChange', () => {
   it('summarizes picker changes with names', () => {
     const note = describeSelectionChange({ colorId: ID, method: 'embroidery' }, { colorId: ID2, method: 'leather_patch' }, { [ID2]: 'Navy' })
-    expect(note).toBe('[Selections changed with the pickers] color → Navy, method → Leather patch')
+    expect(note).toBe('[Selections changed with the pickers] color → Navy, method → Leather')
     expect(describeSelectionChange({ colorId: ID }, { colorId: ID }, {})).toBeNull()
   })
 })

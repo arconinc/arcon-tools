@@ -1,9 +1,5 @@
-const METHOD_LABELS: Record<string, string> = {
-  embroidery: 'Embroidery',
-  printing: 'Printing',
-  leather_patch: 'Leather patch',
-  printed_patch: 'Printed patch',
-}
+import { METHOD_LABELS } from '@/lib/hat-mockup/decorations'
+
 const methodLabel = (method: string) => METHOD_LABELS[method] ?? method.replaceAll('_', ' ')
 
 const escapeHtml = (value: string) => value

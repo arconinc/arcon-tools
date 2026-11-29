@@ -1,7 +1,7 @@
 import type { MockupSelection } from './service'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const METHODS = ['embroidery', 'printing', 'leather_patch', 'printed_patch'] as const
+export const METHODS = ['embroidery', 'printing', 'leather_patch', 'printed_patch', 'applique'] as const
 
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)

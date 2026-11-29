@@ -3,6 +3,7 @@ import { BLANKS_BUCKET } from '@/lib/hat-catalog/config'
 import { analyzeArtwork } from '@/lib/artwork/analyze'
 import { loadLogoPng, type LogoArtwork } from '@/lib/artwork/logo'
 import { composeMockup, type PlacementRule } from './compose'
+import { METHOD_LABELS } from './decorations'
 import { computeGeometry, contrastRatio, isPlausible, luminance, mergeGeometry, type Geometry, type Profile } from './geometry'
 
 type Db = ReturnType<typeof createAdminClient>
@@ -57,12 +58,7 @@ export type DecorationSelection = {
   notes?: string | null
 }
 
-export const METHOD_LABELS: Record<string, string> = {
-  embroidery: 'Embroidery',
-  printing: 'Printing',
-  leather_patch: 'Leather patch',
-  printed_patch: 'Printed patch',
-}
+export { METHOD_LABELS }
 
 export function publicBlankUrl(db: Db, path: string): string {
   return db.storage.from(BLANKS_BUCKET).getPublicUrl(path).data.publicUrl
@@ -200,7 +196,7 @@ export const toDataUrl = (buf: Buffer, type = 'image/jpeg') => `data:${type};bas
 
 /** Colors of a style ranked by how well the logo's colors stand out on them. */
 export async function suggestColors(db: Db, styleId: string, artworkId: string | null, limit = 3) {
-  const { data: colors } = await db.from('hat_colors').select('*').eq('style_id', styleId).eq('is_active', true)
+  const { data: colors } = await db.from('hat_colors').select('*').eq('style_id', styleId).eq('is_active', true).neq('inventory_status', 'unavailable')
   let logoColors: string[] = []
   if (artworkId) {
     const art = await loadArtwork(db, artworkId).catch(() => null)

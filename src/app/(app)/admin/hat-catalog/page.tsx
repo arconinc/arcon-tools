@@ -37,6 +37,56 @@ async function send(url: string, method: string, body?: unknown) {
   return data
 }
 
+function CatalogUpload({ label, hint, url, onDone }: { label: string; hint: string; url: string; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function upload(file: File) {
+    setBusy(true)
+    setResult(null)
+    try {
+      const body = new FormData()
+      body.set('file', file)
+      const res = await fetch(url, { method: 'POST', body })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? `Upload failed (${res.status})`)
+      const lines = [
+        data.colors != null ? `${data.styles} styles and ${data.colors} colors updated.` : `${data.styles} styles saved, ${data.added} new, ${data.deactivated} deactivated.`,
+        data.stylesWithoutStock?.length ? `No stock rows for: ${data.stylesWithoutStock.join(', ')}` : '',
+        data.unmatched?.length ? `Not in the catalog (skipped): ${data.unmatched.join(', ')}` : '',
+      ]
+      setResult({ ok: true, text: lines.filter(Boolean).join('\n') })
+      await onDone()
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+      <label className="block text-sm font-semibold text-slate-800">
+        {label}
+        <span className="block text-xs font-normal text-slate-500">{hint}</span>
+        <input
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) upload(file)
+          }}
+          className="mt-2 block w-full text-sm font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-purple-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white"
+        />
+      </label>
+      {busy && <p className="text-xs text-slate-500">Uploading…</p>}
+      {result && <p role="status" className={`text-xs whitespace-pre-wrap rounded-lg px-3 py-2 ${result.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>{result.text}</p>}
+    </div>
+  )
+}
+
 export default function HatCatalogAdminPage() {
   const [data, setData] = useState<Overview | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -68,6 +118,17 @@ export default function HatCatalogAdminPage() {
       <PageHeader title="Hat Catalog" subtitle="Richardson catalog, placement rules and starter prompts" />
       <div className="w-full p-6 space-y-8">
         {notice && <div className="text-sm rounded-lg px-3 py-2 bg-purple-50 text-purple-800">{notice}</div>}
+
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-700">Upload Richardson files</h2>
+            <p className="text-xs text-slate-500">Upload the style list first, then the stock inventory. Pricing is never read.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <CatalogUpload label="Style list" hint="Spreadsheet with Style and Name columns" url="/api/admin/hat-catalog/styles" onDone={load} />
+            <CatalogUpload label="Stock inventory" hint="Richardson's stock inventory file" url="/api/admin/hat-catalog/stock" onDone={load} />
+          </div>
+        </section>
 
         {review.length > 0 && (
           <section className="space-y-3">

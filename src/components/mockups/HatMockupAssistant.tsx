@@ -6,7 +6,7 @@ import { ArtworkUploadModal } from '@/components/crm/customer/ArtworkUploadModal
 import { HatConceptEmailPanel } from './HatConceptEmailPanel'
 import type { ArtworkItem } from '@/hooks/useArtwork'
 import { WARNING_LABELS, type ArtworkAnalysis } from '@/lib/artwork/warnings'
-import { designKey } from '@/lib/hat-mockup/decorations'
+import { designKey, METHOD_LABELS } from '@/lib/hat-mockup/decorations'
 
 type Selection = {
   customerId?: string | null
@@ -55,17 +55,11 @@ type Style = {
   inventory_status: string
   hat_decoration_methods: { method: string; minimum_quantity: number | null }[]
 }
-type Color = { id: string; name: string; hex: string | null; hex_secondary: string | null; front_image_url?: string | null; inventory_status?: string }
+type Color = { id: string; name: string; hex: string | null; hex_secondary: string | null; front_image_url?: string | null; phaseout?: boolean; inventory_checked_at?: string | null; stock?: { oregon: number; texas: number; total: number; nextAvailable: string | null } | null }
 type Artwork = ArtworkItem & { ai_analysis?: ArtworkAnalysis | null }
 type Current = { dataUrl: string; title: string; heightIn: number; widthIn: number; clamped: boolean }
 type Fidelity = { pass: boolean; pixel_diff: number; text_matches: boolean | null; colors_match: boolean | null; placement_ok: boolean | null; notes: string }
 
-const METHOD_LABELS: Record<string, string> = {
-  embroidery: 'Embroidery',
-  printing: 'Printing',
-  leather_patch: 'Leather patch',
-  printed_patch: 'Printed patch',
-}
 const SIZE_STEP = 0.25
 const MOVE_STEP = 0.15
 
@@ -738,8 +732,13 @@ export function HatMockupAssistant({
               </dl>
             )}
 
-            {style && (
-              <div className="text-xs text-slate-600">Inventory: {style.inventory_status === 'unverified' ? 'not verified' : style.inventory_status}</div>
+            {selectedColor && (
+              <div className="text-xs text-slate-600">
+                {selectedColor.stock
+                  ? `Stock as of ${new Date(selectedColor.inventory_checked_at!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: ${selectedColor.stock.oregon.toLocaleString()} Oregon, ${selectedColor.stock.texas.toLocaleString()} Texas${selectedColor.stock.nextAvailable ? ` · more ${selectedColor.stock.nextAvailable}` : ''}`
+                  : 'Stock: not verified'}
+                {selectedColor.phaseout && <span className="ml-2 font-semibold text-amber-700">Closeout</span>}
+              </div>
             )}
 
             {renderable && (
@@ -801,7 +800,7 @@ export function HatMockupAssistant({
 
             <p className="text-xs text-slate-500 bg-purple-50 border border-slate-200 rounded-lg px-3 py-2">
               <b className="text-slate-700">Catalog source:</b> Richardson products in The Arc&apos;s cached catalog. Mockups
-              are concepts, not production proofs. Availability and pricing require human confirmation.
+              are concepts, not production proofs. Stock can change; availability and pricing require human confirmation.
             </p>
           </div>
         </section>

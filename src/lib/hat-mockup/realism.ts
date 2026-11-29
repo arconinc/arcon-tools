@@ -16,6 +16,7 @@ export function isRealismConfigured(): boolean {
 const LOOK: Record<string, string> = {
   embroidery: 'raised thread embroidery with satin-stitch texture',
   printing: 'a screen print that sits in the fabric',
+  applique: 'a stitched fabric applique sewn to the hat',
   leather_patch: 'a debossed leather patch stitched to the hat',
   printed_patch: 'a woven/printed patch stitched to the hat',
 }
