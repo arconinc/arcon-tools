@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { mergePolledThread, mergePolledList } from './task-poll'
 
 describe('mergePolledThread', () => {
-  it('keeps user-edited fields, takes thread, reports new comments', () => {
-    const current = { title: 'my draft', comments: [{ id: 'a' }], history: [], attachments: [] }
-    const fresh = { title: 'server', comments: [{ id: 'a' }, { id: 'b' }], history: [], attachments: [] }
+  it('takes thread and saved fields, leaves the rest, reports new comments', () => {
+    const current = { description: 'mine', status: 'in_progress', comments: [{ id: 'a' }], history: [], attachments: [] }
+    const fresh = { description: 'server', status: 'waiting_on_approval', comments: [{ id: 'a' }, { id: 'b' }], history: [], attachments: [] }
     const { task, newCommentIds } = mergePolledThread(current, fresh)
-    expect(task.title).toBe('my draft')
+    expect(task.description).toBe('mine')
+    expect(task.status).toBe('waiting_on_approval')
     expect(task.comments).toHaveLength(2)
     expect(newCommentIds).toEqual(['b'])
   })

@@ -27,9 +27,8 @@ export function TaskDetailModal({
   const taskRef = useRef<TaskFormTask | null>(null)
   taskRef.current = task
 
-  // While open, pull in the thread (messages, history, attachments) from
-  // others. Only those fields are merged, so form edits and the composer
-  // draft are never touched. New messages get highlighted and marked read.
+  // While open, pull in the thread and field changes (status etc.) from
+  // others. The form keeps the user's own edits and the composer draft. New messages get highlighted and marked read.
   useEffect(() => {
     if (!taskId) return
     const id = setInterval(async () => {

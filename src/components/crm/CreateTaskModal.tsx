@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAppUser } from '@/components/layout/AppShell'
 import { TaskDescriptionEditor } from '@/components/crm/TaskDescriptionEditor'
 import { TaskThread } from '@/components/crm/task/TaskThread'
+import { changedFields, rebaseForm } from '@/lib/crm/task-draft'
 import { AssignToControl } from '@/components/crm/task/AssignToControl'
 import { TaskParticipants } from '@/components/crm/task/TaskParticipants'
 import { computeTaskParticipants } from '@/lib/task-participants'
@@ -249,18 +250,16 @@ export function TaskFormModal({
     return () => { active = false }
   }, [open, mode, task?.id, appUser?.email, defaultTeamId])
 
-  // Sync form assignment when the task's assignment changes externally (e.g. quick-edit panel + refresh)
-  // so a subsequent Save Task doesn't overwrite the reassignment with stale form state.
+  // When the saved task changes underneath an open form (polling, quick edit,
+  // another user), untouched fields follow it and the user's edits are kept.
   useEffect(() => {
-    if (!open || mode !== 'edit') return
-    setForm((prev) => ({
-      ...prev,
-      assigned_to: task?.assigned_to ?? '',
-      team_id: task?.team_id ?? '',
-    }))
-  // ponytail: only track assignment/team — other fields are user-edited and must not reset
+    if (!open || mode !== 'edit' || !task) return
+    const baseline = initialFormRef.current
+    const fresh = formFromTask(task)
+    initialFormRef.current = fresh
+    setForm((prev) => rebaseForm(prev, baseline, fresh))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, task?.assigned_to, task?.team_id])
+  }, [open, mode, task?.title, task?.assigned_to, task?.team_id, task?.priority, task?.due_date, task?.status, task?.progress])
 
   useEffect(() => {
     if (!openDropdown) return
@@ -444,11 +443,17 @@ export function TaskFormModal({
         progress: form.progress ? Number(form.progress) : 0,
         ...linkedPayload,
       }
+      // Edits send only what the user changed. Sending the whole form would
+      // revert changes (usually status) made by others since it was opened.
+      const body = mode === 'edit'
+        ? Object.fromEntries(Object.keys(changedFields(form, initialFormRef.current))
+            .map((key) => [key, payload[key as keyof typeof payload]]))
+        : payload
       const taskId = task?.id
       const res = await fetch(mode === 'edit' && taskId ? `/api/marketing/tasks/${taskId}` : '/api/marketing/tasks', {
         method: mode === 'edit' ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       })
       const data = await res.json()
       if (!res.ok) {

@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { ALL_CATEGORIES } from '@/lib/task-constants'
 import { validateTeamId } from '@/lib/team-assignment'
 import { dispatchNotification, fetchActor } from '@/lib/notifications/dispatch'
-import { taskAssigned, taskCompleted, taskUpdated, taskWaitingOnApproval, taskNeedsChanges, taskCommentAdded } from '@/lib/notifications/registry'
+import { taskAssigned, taskCompleted, taskUpdated, taskWaitingOnApproval, taskNeedsChanges, taskStatusChanged, taskCommentAdded } from '@/lib/notifications/registry'
 import { TASK_STATUS_LABELS } from '@/lib/task-workflow'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { badRequest, serverError, created } from '@/lib/api/respond'
@@ -242,8 +242,8 @@ export async function updateTask(appUser: TaskActor, id: string, body: Record<st
         } else {
           const statusLabel = TASK_STATUS_LABELS[data.status as CrmTaskStatus] ?? data.status
           await dispatchNotification({
-            definition: taskUpdated,
-            payload: { ...payload, changed_fields: [`status → ${statusLabel}`] },
+            definition: taskStatusChanged,
+            payload: { ...payload, status_label: statusLabel },
             recipientSpec,
             suppressUserIds,
           })

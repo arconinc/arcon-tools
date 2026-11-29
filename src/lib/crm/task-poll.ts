@@ -1,7 +1,8 @@
-// Pure merge helpers for background task polling. Polls must never clobber
-// what the user is editing, so they only touch the fields others can change
-// without the user having a draft: the thread (comments/history/attachments)
-// on an open task, and the list rows on the board.
+// Pure merge helpers for background task polling. Polls only touch what others
+// can change: the thread and saved task fields on an open task (the form keeps
+// the user's own edits, see rebaseForm), and the list rows on the board.
+
+const SHARED_FIELDS = ['title', 'status', 'assigned_to', 'team_id', 'priority', 'due_date', 'progress'] as const
 
 type Threaded = {
   comments?: { id: string }[]
@@ -15,14 +16,15 @@ export function mergePolledThread<T extends Threaded>(
 ): { task: T; newCommentIds: string[] } {
   const known = new Set((current.comments ?? []).map((c) => c.id))
   const newCommentIds = (fresh.comments ?? []).filter((c) => !known.has(c.id)).map((c) => c.id)
-  const same =
-    JSON.stringify([current.comments, current.history, current.attachments]) ===
-    JSON.stringify([fresh.comments, fresh.history, fresh.attachments])
-  if (same) return { task: current, newCommentIds }
-  return {
-    task: { ...current, comments: fresh.comments, history: fresh.history, attachments: fresh.attachments },
-    newCommentIds,
+  const next = { ...current } as Record<string, unknown>
+  let same = true
+  for (const key of ['comments', 'history', 'attachments', ...SHARED_FIELDS]) {
+    const value = (fresh as Record<string, unknown>)[key]
+    if (JSON.stringify(next[key]) === JSON.stringify(value)) continue
+    next[key] = value
+    same = false
   }
+  return { task: same ? current : (next as T), newCommentIds }
 }
 
 // Returns `prev` untouched when nothing changed, so React skips the re-render.

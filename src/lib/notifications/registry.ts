@@ -461,7 +461,7 @@ export const taskWaitingOnApproval: NotificationDefinition<TaskWaitingOnApproval
   type: 'task_waiting_on_approval',
   label: 'A task is waiting on my approval',
   description: 'When a task you requested is submitted back to you for review.',
-  defaultEmail: false,
+  defaultEmail: true,
   render: (p) => ({
     title: `${p.actor_name} sent for approval: ${p.task_title}`,
     body: 'Waiting on your review',
@@ -501,7 +501,7 @@ export const taskNeedsChanges: NotificationDefinition<TaskNeedsChangesPayload> =
   type: 'task_needs_changes',
   label: 'A task was sent back to me for changes',
   description: 'When a requestor sends your work back for revision.',
-  defaultEmail: false,
+  defaultEmail: true,
   render: (p) => ({
     title: `${p.actor_name} requested changes: ${p.task_title}`,
     body: 'Sent back for revision',
@@ -560,6 +560,48 @@ export const taskUpdated: NotificationDefinition<TaskUpdatedPayload> = {
           `<strong>${p.actor_name}</strong> updated a task assigned to you:`,
           `<strong style="font-size:16px;color:#1e293b">${p.task_title}</strong>`,
           ...(p.changed_fields.length > 0 ? [`<strong>Changed:</strong> ${p.changed_fields.join(', ')}`] : []),
+          ...(p.department ? [`<strong>Department:</strong> ${p.department}`] : []),
+        ],
+        ctaText: 'View task',
+        ctaUrl: `${appUrl()}/tasks/${p.task_id}`,
+      }),
+    }
+  },
+}
+
+// ─── task_status_changed ──────────────────────────────────────────────────────
+// Status moves without a dedicated type above (e.g. Not Started → In Progress).
+
+export interface TaskStatusChangedPayload {
+  task_id: string
+  task_title: string
+  actor_id: string
+  actor_name: string
+  department: string | null
+  status_label: string
+}
+
+export const taskStatusChanged: NotificationDefinition<TaskStatusChangedPayload> = {
+  type: 'task_status_changed',
+  label: 'The status of my task changed',
+  description: 'When someone else changes the status of a task you created or are assigned to.',
+  defaultEmail: true,
+  render: (p) => ({
+    title: `${p.actor_name} updated: ${p.task_title}`,
+    body: `Status changed to ${p.status_label}`,
+    linkUrl: `/tasks/${p.task_id}`,
+  }),
+  email: (p, recipient) => {
+    const firstName = (recipient.display_name ?? '').split(' ')[0] || 'there'
+    return {
+      subject: `${p.status_label}: ${p.task_title}`,
+      html: renderGenericEmail({
+        preheader: `${p.actor_name} changed the status to ${p.status_label}`,
+        heading: 'Task Status Changed',
+        greeting: `Hi ${firstName},`,
+        bodyLines: [
+          `<strong>${p.actor_name}</strong> changed the status of this task to <strong>${p.status_label}</strong>:`,
+          `<strong style="font-size:16px;color:#1e293b">${p.task_title}</strong>`,
           ...(p.department ? [`<strong>Department:</strong> ${p.department}`] : []),
         ],
         ctaText: 'View task',
@@ -1038,6 +1080,7 @@ export const NOTIFICATION_REGISTRY = {
   task_waiting_on_approval: taskWaitingOnApproval,
   task_needs_changes: taskNeedsChanges,
   task_updated: taskUpdated,
+  task_status_changed: taskStatusChanged,
   task_comment_added: taskCommentAdded,
   'access_request.new': accessRequestNew,
   'access_request.approved': accessRequestApproved,
