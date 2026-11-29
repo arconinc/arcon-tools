@@ -27,6 +27,29 @@ export const TASK_STATUS_COLORS: Record<CrmTaskStatus, string> = {
   waiting_on_client_approval: 'bg-amber-100 text-amber-700',
 }
 
+// The approval and needs-changes emails are worded for one reader: approval
+// requests go to the creator, send-backs go to the assignee. Everyone else
+// notified of the same move gets the neutral status-changed message.
+export function splitStatusRecipients(
+  from: CrmTaskStatus,
+  to: CrmTaskStatus,
+  task: { created_by: string | null; assigned_to: string | null },
+  actorId: string,
+) {
+  const kind =
+    to === 'waiting_on_approval' ? 'approval'
+    : to === 'in_progress' && from === 'waiting_on_approval' ? 'changes'
+    : null
+  const target = kind === 'approval' ? task.created_by : kind === 'changes' ? task.assigned_to : null
+  const everyone = [...new Set([task.created_by, task.assigned_to])]
+    .filter((uid): uid is string => !!uid && uid !== actorId)
+  return {
+    kind,
+    targeted: everyone.filter((uid) => uid === target),
+    others: everyone.filter((uid) => uid !== target),
+  }
+}
+
 export interface TaskNextAction {
   toStatus: CrmTaskStatus
   label: string

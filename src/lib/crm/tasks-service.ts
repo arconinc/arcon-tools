@@ -5,7 +5,7 @@ import { ALL_CATEGORIES } from '@/lib/task-constants'
 import { validateTeamId } from '@/lib/team-assignment'
 import { dispatchNotification, fetchActor } from '@/lib/notifications/dispatch'
 import { taskAssigned, taskCompleted, taskUpdated, taskWaitingOnApproval, taskNeedsChanges, taskStatusChanged, taskCommentAdded } from '@/lib/notifications/registry'
-import { TASK_STATUS_LABELS } from '@/lib/task-workflow'
+import { TASK_STATUS_LABELS, splitStatusRecipients } from '@/lib/task-workflow'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { badRequest, serverError, created } from '@/lib/api/respond'
 import { stripHtml } from '@/lib/news-utils'
@@ -220,9 +220,10 @@ export async function updateTask(appUser: TaskActor, id: string, body: Record<st
     // Status changes never move the task — notify both the requestor and the
     // assignee (minus whoever made the change) so neither loses track of it.
     if (statusChanged) {
-      const recipientIds = [...new Set([current.created_by, data.assigned_to])]
-        .filter((uid): uid is string => !!uid && uid !== appUser.id)
-      if (recipientIds.length > 0) {
+      const { kind, targeted, others } = splitStatusRecipients(
+        current.status, data.status, { created_by: current.created_by, assigned_to: data.assigned_to }, appUser.id,
+      )
+      if (targeted.length > 0 || others.length > 0) {
         const actor = await fetchActor(appUser.id)
         const payload = {
           task_id: data.id,
@@ -231,22 +232,24 @@ export async function updateTask(appUser: TaskActor, id: string, body: Record<st
           actor_name: actor.display_name,
           department: data.department ?? null,
         }
-        const recipientSpec = { userIds: recipientIds }
         const suppressUserIds = [appUser.id]
-        if (data.status === 'waiting_on_approval') {
-          await dispatchNotification({ definition: taskWaitingOnApproval, payload, recipientSpec, suppressUserIds })
-        } else if (data.status === 'in_progress' && current.status === 'waiting_on_approval') {
-          await dispatchNotification({ definition: taskNeedsChanges, payload, recipientSpec, suppressUserIds })
-        } else if (data.status === 'completed') {
-          await dispatchNotification({ definition: taskCompleted, payload, recipientSpec, suppressUserIds })
-        } else {
-          const statusLabel = TASK_STATUS_LABELS[data.status as CrmTaskStatus] ?? data.status
-          await dispatchNotification({
-            definition: taskStatusChanged,
-            payload: { ...payload, status_label: statusLabel },
-            recipientSpec,
-            suppressUserIds,
-          })
+        if (targeted.length > 0) {
+          const definition = kind === 'approval' ? taskWaitingOnApproval : taskNeedsChanges
+          await dispatchNotification({ definition, payload, recipientSpec: { userIds: targeted }, suppressUserIds })
+        }
+        if (others.length > 0) {
+          const recipientSpec = { userIds: others }
+          if (data.status === 'completed') {
+            await dispatchNotification({ definition: taskCompleted, payload, recipientSpec, suppressUserIds })
+          } else {
+            const statusLabel = TASK_STATUS_LABELS[data.status as CrmTaskStatus] ?? data.status
+            await dispatchNotification({
+              definition: taskStatusChanged,
+              payload: { ...payload, status_label: statusLabel },
+              recipientSpec,
+              suppressUserIds,
+            })
+          }
         }
       }
     }
