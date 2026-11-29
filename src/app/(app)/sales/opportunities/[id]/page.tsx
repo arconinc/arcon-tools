@@ -63,10 +63,13 @@ type OppDetail = {
   tags: TagOption[]
 }
 
+type CustomerContact = { id: string; first_name: string; last_name: string; title: string | null }
+
 type CreateForm = {
   name: string
   customer_id: string
   customer_name: string
+  contact_id: string
   assigned_to: string
   pipeline_stage: string
   value: string
@@ -129,6 +132,7 @@ export default function OpportunityDetailPage() {
     name: '',
     customer_id: prefillCustomerId,
     customer_name: prefillCustomerName,
+    contact_id: '',
     assigned_to: '',
     pipeline_stage: '',
     value: '',
@@ -140,6 +144,18 @@ export default function OpportunityDetailPage() {
   })
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+
+  // Contacts for the selected customer, for the contact dropdown on the create form
+  const [customerContacts, setCustomerContacts] = useState<CustomerContact[]>([])
+  useEffect(() => {
+    if (!isNew || !createForm.customer_id) { setCustomerContacts([]); return }
+    let active = true
+    fetch(`/api/marketing/contacts?customer_id=${encodeURIComponent(createForm.customer_id)}&limit=200`)
+      .then((r) => r.json())
+      .then((data) => { if (active) setCustomerContacts(Array.isArray(data.contacts) ? data.contacts : []) })
+      .catch(() => { if (active) setCustomerContacts([]) })
+    return () => { active = false }
+  }, [isNew, createForm.customer_id])
 
   // Tags
   const [tagIds, setTagIds] = useState<string[]>([])
@@ -278,6 +294,7 @@ export default function OpportunityDetailPage() {
         body: JSON.stringify({
           name: createForm.name.trim(),
           customer_id: createForm.customer_id.trim(),
+          contact_id: createForm.contact_id || null,
           assigned_to: createForm.assigned_to || null,
           pipeline_stage: createForm.pipeline_stage || null,
           value: createForm.value ? Number(createForm.value) : null,
@@ -327,10 +344,24 @@ export default function OpportunityDetailPage() {
             resultsKey="customers"
             value={createForm.customer_id || null}
             displayName={createForm.customer_name || null}
-            onSelect={(id, name) => setCreateForm((p) => ({ ...p, customer_id: id ?? '', customer_name: name ?? '' }))}
+            onSelect={(id, name) => setCreateForm((p) => ({ ...p, customer_id: id ?? '', customer_name: name ?? '', contact_id: '' }))}
             required
             placeholder="Search customers…"
           />
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Contact</label>
+            <select value={createForm.contact_id} disabled={!createForm.customer_id}
+              onChange={(e) => setCreateForm((p) => ({ ...p, contact_id: e.target.value }))}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white disabled:bg-slate-50 disabled:text-slate-400">
+              <option value="">{createForm.customer_id ? '— None —' : 'Select a customer first'}</option>
+              {customerContacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {[c.first_name, c.last_name].filter(Boolean).join(' ')}{c.title ? ` (${c.title})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
