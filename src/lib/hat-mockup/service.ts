@@ -89,7 +89,7 @@ export async function ensureBlankImage(db: Db, style: Pick<HatStyleRow, 'style_n
     const { data } = await db.storage.from(BLANKS_BUCKET).download(color.front_image_path)
     if (data) return Buffer.from(await data.arrayBuffer())
   }
-  throw new Error(`There is no image yet for ${style.style_number} ${color.name}`)
+  throw new Error(`There is no image yet for ${style.style_number} ${color.name}. An admin can add it under Admin → Hat Catalog.`)
 }
 
 export async function getGeometry(db: Db, style: HatStyleRow, color: HatColorRow, blank: Buffer): Promise<Geometry> {
@@ -206,7 +206,7 @@ export async function suggestColors(db: Db, styleId: string, artworkId: string |
     const hex = c.hex ?? '#808080'
     // The logo's least-visible color decides readability.
     const score = logoColors.length ? Math.min(...logoColors.map((l) => contrastRatio(l, hex))) : 1
-    return { id: c.id, name: c.name, hex: c.hex, contrast: Math.round(score * 10) / 10 }
+    return { id: c.id, name: c.name, hex: c.hex, has_image: !!c.front_image_path, contrast: Math.round(score * 10) / 10 }
   })
   scored.sort((a, b) => b.contrast - a.contrast)
   return { total: scored.length, suggestions: scored.slice(0, limit), logoColors }

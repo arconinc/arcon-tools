@@ -157,15 +157,16 @@ type StyleWithJoins = HatStyleRow & {
   hat_colors: { count: number }[]
 }
 
-const COLOR_FIELDS = 'id, name, hex, stock, phaseout, inventory_checked_at'
+const COLOR_FIELDS = 'id, name, hex, stock, phaseout, inventory_checked_at, front_image_path'
 
-function colorResult(c: { id: string; name: string; hex: string | null; stock: SizeStock[] | null; phaseout: boolean; inventory_checked_at: string | null }) {
+function colorResult(c: { id: string; name: string; hex: string | null; stock: SizeStock[] | null; phaseout: boolean; inventory_checked_at: string | null; front_image_path: string | null }) {
   const stock = c.inventory_checked_at ? summarizeStock(c.stock) : null
   return {
     color_id: c.id,
     name: c.name,
     hex: c.hex,
     closeout: c.phaseout,
+    has_image: !!c.front_image_path,
     stock: stock ? { oregon: stock.oregon, texas: stock.texas, next_available: stock.nextAvailable, as_of: c.inventory_checked_at!.slice(0, 10) } : 'unknown',
   }
 }
@@ -340,7 +341,7 @@ export async function executeTool(ctx: ToolContext, name: string, input: Input):
       const artworkId = s(input, 'artwork_id')
       ctx.activity.push('Checked thread contrast against the logo')
       const r = await suggestColors(db, styleId, artworkId && UUID.test(artworkId) ? artworkId : null, Math.min(6, n(input, 'limit') ?? 3))
-      return { total_colors: r.total, logo_colors: r.logoColors, suggestions: r.suggestions.map((c) => ({ color_id: c.id, name: c.name, hex: c.hex, contrast: c.contrast })) }
+      return { total_colors: r.total, logo_colors: r.logoColors, suggestions: r.suggestions.map((c) => ({ color_id: c.id, name: c.name, hex: c.hex, has_image: c.has_image, contrast: c.contrast })) }
     }
     case 'set_decoration': {
       const artworkId = need(input, 'artwork_id')

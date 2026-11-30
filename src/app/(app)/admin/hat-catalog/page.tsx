@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { ImageUpload } from './ImageUpload'
 
 type Geometry = {
   center_x: number
@@ -128,6 +129,7 @@ export default function HatCatalogAdminPage() {
             <CatalogUpload label="Style list" hint="Spreadsheet with Style and Name columns" url="/api/admin/hat-catalog/styles" onDone={load} />
             <CatalogUpload label="Stock inventory" hint="Richardson's stock inventory file" url="/api/admin/hat-catalog/stock" onDone={load} />
           </div>
+          <ImageUpload />
         </section>
 
         {review.length > 0 && (

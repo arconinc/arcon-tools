@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingTooMuch, parseStockRows, parseStyleRows, splitDescription, stockStatus, summarizeStock, swatchHex } from './richardson'
+import { missingTooMuch, parseStockRows, parseStyleRows, splitDescription, stockStatus, summarizeStock, swatchHex, matchImageColor, parseImageName } from './richardson'
 
 // Made-up rows only. The real Richardson files never go in git.
 const HEADER = ['Style', 'SKU', 'Description', 'UPC', 'Oregon DC', 'Next Avail', 'Texas DC', 'Next Avail']
@@ -54,5 +54,28 @@ describe('stock rules', () => {
   it('guesses swatches from the color name', () => {
     expect(swatchHex('Combination Black/White')).toEqual({ hex: '#111111', hexSecondary: '#ffffff' })
     expect(swatchHex('Solid Zebra')).toEqual({ hex: null, hexSecondary: null })
+  })
+})
+
+describe('hat image filenames', () => {
+  const colors = ['Solid Columbia Blue', 'Combination Light Grey/Gunmetal', 'Black/White', 'Black w/ White Rope', 'Light Gray w/ Black Rope', 'Solid Navy', 'Split Navy'].map((name) => ({ name }))
+  const match = (file: string) => matchImageColor(file, colors)?.name ?? null
+
+  it('reads style and color from a FINAL filename only', () => {
+    expect(parseImageName('112+_Black-White_FINAL (1).jpg')).toEqual({ styleNumber: '112PL', color: 'Black-White' })
+    expect(parseImageName('r55_ColumbiaBlue_FINAL.jpg')).toEqual({ styleNumber: 'R55', color: 'ColumbiaBlue' })
+    expect(parseImageName('112_Black_FRONT.jpg')).toBeNull()
+  })
+
+  it('matches exact names first, then ignores prefix and rope wording', () => {
+    expect(match('Combination-LightGrey-Gunmetal')).toBe('Combination Light Grey/Gunmetal')
+    expect(match('ColumbiaBlue')).toBe('Solid Columbia Blue')
+    expect(match('Black-White')).toBe('Black/White')
+    expect(match('LightGrey-Black')).toBe('Light Gray w/ Black Rope')
+  })
+
+  it('refuses to guess between two colors', () => {
+    expect(match('Navy')).toBeNull()
+    expect(match('Purple')).toBeNull()
   })
 })

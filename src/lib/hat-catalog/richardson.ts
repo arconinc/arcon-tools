@@ -99,6 +99,34 @@ export function stockStatus(total: number): 'available' | 'limited' | 'unavailab
 /** Guards against uploading a partial or wrong file and wiping the catalog. */
 export const missingTooMuch = (active: number, stillPresent: number) => active > 0 && stillPresent < active / 2
 
+// Canto writes a few styles differently from the price list.
+const IMAGE_STYLE_ALIASES: Record<string, string> = { '112+': '112PL' }
+
+/** "258_Black-White_FINAL.jpg" → style "258", color "Black-White". Only the angled FINAL shots count. */
+export function parseImageName(filename: string): { styleNumber: string; color: string } | null {
+  const match = /^([^_]+)_(.+)_FINAL(\s*\(\d+\))?\.(jpe?g|png|webp)$/i.exec(filename.trim())
+  if (!match) return null
+  const styleNumber = match[1].toUpperCase()
+  return { styleNumber: IMAGE_STYLE_ALIASES[styleNumber] ?? styleNumber, color: match[2] }
+}
+
+const colorKey = (name: string) => name.toLowerCase().replace(/gray/g, 'grey').replace(/[^a-z0-9]/g, '')
+const KIND = /^(solid|combination|split|tri|alternate|standard)[\s-]+/i
+
+/**
+ * The one color a filename means, or null when none or several fit. Tries the full
+ * name first, then without the "Solid"/"Split" prefix and the rope wording, which
+ * filenames often leave out. A wrong picture is worse than asking the admin.
+ */
+export function matchImageColor<T extends { name: string }>(fileColor: string, colors: T[]): T | null {
+  const loose = (name: string) => colorKey(name.replace(KIND, '').replace(/\s+w\/\s+/i, ' ').replace(/\brope\b/gi, ''))
+  for (const key of [colorKey, loose]) {
+    const hits = colors.filter((c) => key(c.name) === key(fileColor))
+    if (hits.length) return hits.length === 1 ? hits[0] : null
+  }
+  return null
+}
+
 // Swatch colors are approximations from the color name, for the picker and contrast ranking.
 const HEX: [RegExp, string][] = [
   [/columbia|carolina|light blue/, '#9bcbeb'], [/navy/, '#1f2a44'], [/royal/, '#1d4f9c'], [/smoke blue|slate blue/, '#6d8aa0'], [/blue|cyan/, '#2f6db5'],
