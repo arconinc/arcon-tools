@@ -276,6 +276,12 @@ export async function createTask(appUser: TaskActor, body: Record<string, any>) 
     return badRequest('Invalid team')
   }
 
+  // A task on a contact also belongs to their company, so it shows on that page too.
+  if (normalized.task.contact_id && !normalized.task.customer_id) {
+    const { data: contact } = await adminClient.from('crm_contacts').select('customer_id').eq('id', normalized.task.contact_id).single()
+    if (contact?.customer_id) normalized.task.customer_id = contact.customer_id
+  }
+
   const { data, error } = await adminClient
     .from('crm_tasks')
     .insert({

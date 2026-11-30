@@ -927,7 +927,7 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
       {recordId && (
         <div style={{ marginBottom: 12, fontSize: 13, color: '#555' }}>
           Showing tasks linked to this {recordType}.{' '}
-          <button onClick={() => router.replace(pathname)} style={{ color: '#6b1e98', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer' }}>Show all tasks</button>
+          <button onClick={() => { setHideCompleted(true); router.replace(pathname) }} style={{ color: '#6b1e98', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer' }}>Show all tasks</button>
         </div>
       )}
 
