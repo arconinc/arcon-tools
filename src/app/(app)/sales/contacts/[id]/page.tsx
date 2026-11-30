@@ -13,6 +13,8 @@ import { TaskCreatedToast } from '@/components/crm/TaskCreatedToast'
 import { formatPhoneInput } from '@/lib/phone'
 import { taskStatusBadge } from '@/lib/badges'
 import { formatDate } from '@/lib/format'
+import { CrmNotesList } from '@/components/crm/CrmNotesList'
+import type { CrmNote } from '@/lib/crm/notes'
 import type { PlacesAddress } from '@/lib/google-places'
 
 type DropdownUser = { id: string; display_name: string; email: string }
@@ -38,6 +40,7 @@ type ContactDetail = {
   vendor: { id: string; name: string; website: string | null } | null
   files: { id: string; label: string; url: string; created_at: string }[]
   tasks: { id: string; title: string; status: string; priority: string; due_date: string | null; category: string | null; assigned_to: string | null; assigned_to_name: string | null }[]
+  crm_notes?: CrmNote[]
 }
 
 const TYPE_COLORS: Record<string, string> = {
@@ -343,6 +346,7 @@ export default function ContactDetailPage() {
   }
 
   const ef = editForm as Partial<ContactDetail>
+  const hasAddress = !!(contact.mailing_address1 || contact.mailing_city || contact.other_address1 || contact.other_city)
 
   return (
     <div className="px-6 py-5">
@@ -480,9 +484,10 @@ export default function ContactDetailPage() {
               </div>
 
               {/* Addresses */}
-              {(editing || contact.mailing_address1 || contact.mailing_city || contact.other_address1 || contact.other_city) && (
+              {(editing || hasAddress || !!contact.crm_notes?.length) && (
                 <div className="border-t border-slate-100">
-                  <div className="grid grid-cols-2 divide-x divide-slate-100">
+                  <div className={`grid divide-x divide-slate-100 ${!editing && hasAddress && contact.crm_notes?.length ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    {(editing || hasAddress) && (<>
                     {/* Mailing */}
                     <div>
                       <div className="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
@@ -557,6 +562,12 @@ export default function ContactDetailPage() {
                         )}
                       </div>
                     </div>
+                    </>)}
+                    {!!contact.crm_notes?.length && (
+                      <div className={`p-3 min-w-0 ${editing || !hasAddress ? 'col-span-full' : ''}`}>
+                        <CrmNotesList notes={contact.crm_notes} />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

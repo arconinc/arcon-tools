@@ -6,6 +6,7 @@ import { stripReadOnly } from '@/lib/api/sanitize'
 import { setEntityTags } from '@/lib/crm/tags'
 import { withAssigneeNames } from '@/lib/crm/task-enrich'
 import { softDeleteCustomer } from '@/lib/crm/soft-delete'
+import { fetchNotes } from '@/lib/crm/notes'
 
 // GET /api/marketing/customers/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -68,6 +69,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     created_by_user: createdByUserRes.data ?? null,
     tags,
     brand_data,
+    crm_notes: await fetchNotes(adminClient, 'customer_id', id),
   })
 }
 
@@ -81,7 +83,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Extract tag_ids and strip read-only fields + related arrays
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'assigned_user', 'created_by_user', 'contacts', 'opportunities', 'files', 'brand_data', 'stores', 'tasks'])
+  const updates = stripReadOnly(rest, ['tags', 'assigned_user', 'created_by_user', 'contacts', 'opportunities', 'files', 'brand_data', 'stores', 'tasks', 'crm_notes'])
 
   const adminClient = createAdminClient()
 

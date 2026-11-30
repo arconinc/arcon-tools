@@ -6,6 +6,7 @@ import { stripReadOnly } from '@/lib/api/sanitize'
 import { setEntityTags } from '@/lib/crm/tags'
 import { withAssigneeNames } from '@/lib/crm/task-enrich'
 import { softDeleteContact } from '@/lib/crm/soft-delete'
+import { fetchNotes } from '@/lib/crm/notes'
 
 // GET /api/marketing/contacts/[id]
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -55,6 +56,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     files: filesRes.data ?? [],
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
     tags,
+    crm_notes: await fetchNotes(adminClient, 'contact_id', id),
   })
 }
 
@@ -66,7 +68,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params
   const body = await req.json()
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'files', 'tasks', 'customer_name', 'vendor_name'])
+  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'files', 'tasks', 'customer_name', 'vendor_name', 'crm_notes'])
 
   const adminClient = createAdminClient()
 

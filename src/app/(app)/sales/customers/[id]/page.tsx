@@ -26,6 +26,8 @@ import { buildCompanySummary } from '@/lib/customer/helpers'
 import { useCustomer, useCrmUsers, useArtwork, useCustomerEdit, type CustomerDetail, type BrandDataLocal } from '@/hooks'
 import { taskStatusBadge } from '@/lib/badges'
 import { formatDate } from '@/lib/format'
+import { CrmNotesList } from '@/components/crm/CrmNotesList'
+import { CustomerAccountFields } from '@/components/crm/customer/CustomerAccountFields'
 import type { PlacesAddress, PlacesDetails } from '@/lib/google-places'
 import { uploadAttachment } from '@/lib/crm/upload-attachment'
 import { AttachFileModal } from '@/components/crm/AttachFileModal'
@@ -817,6 +819,8 @@ export default function CustomerDetailPage() {
                 </div>
               </div>
 
+            <CustomerAccountFields customer={customer} />
+
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
               {(edit.editing || customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) && (
                 <>
@@ -894,18 +898,23 @@ export default function CustomerDetailPage() {
                     </div>
                 </>
               )}
-              {/* Notes */}
-              {(edit.editing || customer.notes) && (
-                <div className={`bg-white border border-slate-200 rounded-2xl overflow-hidden ${edit.editing || !(customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) ? 'lg:col-span-4' : 'lg:col-span-2'}`}>
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100">
-                    <h3 className="text-sm font-semibold text-slate-700">Additional Information</h3>
-                  </div>
-                  <div className="px-5 py-4">
-                    {edit.editing
-                      ? <FieldInput label="Notes" name="notes" value={(ef.notes as string) ?? ''} onChange={edit.handleEditChange} textarea rows={6} />
-                      : <Field label="Notes" value={customer.notes} multiline />
-                    }
-                  </div>
+              {/* Notes, beside the addresses */}
+              {(edit.editing || customer.notes || !!customer.crm_notes?.length) && (
+                <div className={`space-y-3 min-w-0 ${edit.editing || !(customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) ? 'lg:col-span-4' : 'lg:col-span-2'}`}>
+                  {(edit.editing || customer.notes) && (
+                    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                      <div className="px-5 py-3 bg-slate-50 border-b border-slate-100">
+                        <h3 className="text-sm font-semibold text-slate-700">Additional Information</h3>
+                      </div>
+                      <div className="px-5 py-4">
+                        {edit.editing
+                          ? <FieldInput label="Notes" name="notes" value={(ef.notes as string) ?? ''} onChange={edit.handleEditChange} textarea rows={6} />
+                          : <Field label="Notes" value={customer.notes} multiline />
+                        }
+                      </div>
+                    </div>
+                  )}
+                  <CrmNotesList notes={customer.crm_notes ?? []} />
                 </div>
               )}
             </div>
