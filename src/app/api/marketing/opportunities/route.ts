@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
+import { opportunitySearchFilter } from '@/lib/crm/postgrest'
 import { unauthorized, badRequest, serverError, created, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
@@ -23,19 +24,21 @@ async function validateOpportunityOwner(adminClient: ReturnType<typeof createAdm
   return { valid: Boolean(data), error: null }
 }
 
-// GET /api/marketing/opportunities?assigned_to=&status=open,won&stage=Send+Quote,Follow+Up&customer_id=&tag_id=id1,id2&page=1&limit=50
-// Multi-value params: status, stage, tag_id accept comma-separated lists
+// GET /api/marketing/opportunities?assigned_to=id1,id2&responsible=id1,id2&status=open,won&stage=Send+Quote,Follow+Up&customer_id=&tag_id=id1,id2&search=&page=1&limit=50
+// search matches opportunity name or customer name
+// Multi-value params: assigned_to, responsible, status, stage, tag_id accept comma-separated lists
 export async function GET(req: NextRequest) {
   const appUser = await requireUser()
   if (!appUser) return unauthorized()
 
   const { searchParams } = new URL(req.url)
-  const assignedTo = searchParams.get('assigned_to')
+  const assignedTo = (searchParams.get('assigned_to') ?? '').split(',').filter(Boolean)
+  const responsible = (searchParams.get('responsible') ?? '').split(',').filter(Boolean)
   const statuses = (searchParams.get('status') ?? '').split(',').filter(Boolean)
   const stages = (searchParams.get('stage') ?? '').split(',').filter(Boolean)
   const customerId = searchParams.get('customer_id')
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
-  const search = searchParams.get('search')
+  const search = searchParams.get('search')?.trim()
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -57,15 +60,29 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  let searchFilter: string | null = null
+  if (search) {
+    // ponytail: capped at 200 matching customers to keep the filter URL short; use an RPC/view if broad searches miss rows
+    const { data: custRows, error } = await adminClient
+      .from('crm_customers')
+      .select('id')
+      .is('deleted_at', null)
+      .ilike('name', `%${search}%`)
+      .limit(200)
+    if (error) return serverError(error.message)
+    searchFilter = opportunitySearchFilter(search, (custRows ?? []).map((c: { id: string }) => c.id))
+  }
+
   const applyFilters = (q: any) => {
-    if (assignedTo) q = q.eq('assigned_to', assignedTo)
+    if (assignedTo.length > 0) q = q.in('assigned_to', assignedTo)
+    if (responsible.length > 0) q = q.in('responsible_user_id', responsible)
     if (statuses.length === 1) q = q.eq('status', statuses[0])
     else if (statuses.length > 1) q = q.in('status', statuses)
     if (stages.length === 1) q = q.eq('pipeline_stage', stages[0])
     else if (stages.length > 1) q = q.in('pipeline_stage', stages)
     if (customerId) q = q.eq('customer_id', customerId)
     if (tagFilterIds) q = q.in('id', tagFilterIds)
-    if (search) q = q.ilike('name', `%${search}%`)
+    if (searchFilter) q = q.or(searchFilter)
     return q
   }
 
@@ -74,7 +91,7 @@ export async function GET(req: NextRequest) {
     applyFilters(
       adminClient
         .from('crm_opportunities')
-        .select('id, name, customer_id, assigned_to, pipeline_stage, value, probability, status, category, forecast_close_date, closed_at, created_at, updated_at')
+        .select('id, name, customer_id, assigned_to, responsible_user_id, pipeline_stage, value, probability, status, category, forecast_close_date, closed_at, created_at, updated_at')
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
     ).range(from, to),
@@ -86,7 +103,7 @@ export async function GET(req: NextRequest) {
   const rows = (dataRes.data as any[]) ?? []
 
   // Collect unique user IDs and customer IDs for enrichment
-  const userIds = [...new Set(rows.map((o: any) => o.assigned_to).filter(Boolean))]
+  const userIds = [...new Set(rows.flatMap((o: any) => [o.assigned_to, o.responsible_user_id]).filter(Boolean))]
   const custIds = [...new Set(rows.map((o: any) => o.customer_id).filter(Boolean))]
   const oppIds = rows.map((o: any) => o.id)
 
@@ -124,6 +141,7 @@ export async function GET(req: NextRequest) {
   const enriched = rows.map((o: any) => ({
     ...o,
     assigned_user_name: o.assigned_to ? (usersMap[o.assigned_to] ?? null) : null,
+    responsible_user_name: o.responsible_user_id ? (usersMap[o.responsible_user_id] ?? null) : null,
     customer_name: o.customer_id ? (custsMap[o.customer_id] ?? null) : null,
     tags: tagsMap[o.id] ?? [],
   }))
@@ -145,7 +163,7 @@ export async function POST(req: NextRequest) {
   if (!name?.trim()) return badRequest('Name is required')
   if (!customer_id) return badRequest('customer_id is required')
 
-  const safeRest = stripReadOnly(rest, ['tags', 'assigned_user_name', 'customer_name', 'closed_at'])
+  const safeRest = stripReadOnly(rest, ['tags', 'assigned_user_name', 'responsible_user_name', 'customer_name', 'closed_at'])
 
   const adminClient = createAdminClient()
 

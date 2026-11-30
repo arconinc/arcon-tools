@@ -3,13 +3,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
 import { unauthorized, serverError, ok } from '@/lib/api/respond'
 import { createTask } from '@/lib/crm/tasks-service'
+import { quotePostgrestValue } from '@/lib/crm/postgrest'
 
 // Comments older than this count as already seen for a task the user never opened.
 const UNREAD_BASELINE = '2026-09-28T00:00:00Z'
-
-function quotePostgrestValue(value: string) {
-  return `"${value.replace(/"/g, '\\"')}"`
-}
 
 
 // GET /api/marketing/tasks

@@ -21,6 +21,7 @@ type Pagination = {
   total: number
   pageSize: number
   itemName: string
+  itemNamePlural?: string
   onPageChange: (page: number) => void
 }
 
@@ -281,7 +282,7 @@ export function DataTable<T>({
       {!loading && pagination && pagination.total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-purple-50 px-5 py-3">
           <span className="text-xs text-slate-500">
-            Showing {rangeFrom}-{rangeTo} of {pagination.total} {pagination.itemName}{pagination.total !== 1 ? 's' : ''}
+            Showing {rangeFrom}-{rangeTo} of {pagination.total} {pagination.total === 1 ? pagination.itemName : (pagination.itemNamePlural ?? `${pagination.itemName}s`)}
           </span>
           {totalPages > 1 && (
             <div className="flex items-center gap-2">

@@ -8,6 +8,7 @@ import {
   filterOrgs,
   parseCustomExclusion,
   isImportableOpportunity,
+  closedUpdate,
   opportunityStateCounts,
   arcOpportunityStatus,
   isArcPipelineStage,
@@ -193,5 +194,18 @@ describe('review sheet round trip', () => {
   it('reads numeric Insightly IDs (Excel stores them as numbers)', () => {
     const buf = reviewWorkbookBuffer([{ ...rows[0], 'Insightly ID': 101 as unknown as string }])
     expect(readApprovedIds(buf).ids).toEqual(['101'])
+  })
+})
+
+describe('closedUpdate', () => {
+  it('maps closed Insightly states to Arc statuses', () => {
+    expect(closedUpdate({ OPPORTUNITY_STATE: 'Won', ACTUAL_CLOSE_DATE: '2026-11-20 00:00:00' })).toEqual({ status: 'won', closed_at: '2026-11-20T00:00:00Z' })
+    expect(closedUpdate({ OPPORTUNITY_STATE: 'ABANDONED' })).toEqual({ status: 'lost', status_reason: 'Abandoned in Insightly' })
+    expect(closedUpdate({ OPPORTUNITY_STATE: 'SUSPENDED' })).toEqual({ status: 'stalled' })
+  })
+
+  it('leaves open and unknown states alone', () => {
+    expect(closedUpdate({ OPPORTUNITY_STATE: 'OPEN' })).toBeNull()
+    expect(closedUpdate({})).toBeNull()
   })
 })

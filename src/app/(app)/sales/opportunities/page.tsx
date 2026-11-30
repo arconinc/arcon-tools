@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { opportunityStatusBadge } from '@/lib/badges'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -9,7 +9,7 @@ import { MultiSelect, type MultiSelectOption } from '@/components/ui/MultiSelect
 import { SavedFiltersMenu } from '@/components/ui/SavedFiltersMenu'
 import { PageHeader } from '@/components/layout/PageHeader'
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 100
 const PAGE_KEY = 'marketing/opportunities'
 const FILTER_STORAGE_KEY = `savedFilters:current:${PAGE_KEY}`
 const ACTIVE_FILTER_STORAGE_KEY = `savedFilters:active:${PAGE_KEY}`
@@ -23,6 +23,7 @@ type OppListItem = {
   customer_name: string | null
   assigned_to: string | null
   assigned_user_name: string | null
+  responsible_user_name: string | null
   pipeline_stage: string | null
   value: number | null
   probability: number | null
@@ -40,6 +41,7 @@ type StoredOpportunityFilters = {
   statusFilter?: unknown
   stageFilter?: unknown
   ownerFilter?: unknown
+  responsibleFilter?: unknown
   tagFilter?: unknown
 }
 
@@ -135,7 +137,7 @@ function isOverdue(iso: string | null) {
 export default function OpportunitiesPage() {
   const router = useRouter()
   const storedFilters = readStoredFilters()
-  const [rawOpps, setRawOpps] = useState<OppListItem[]>([])
+  const [opps, setOpps] = useState<OppListItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [allTags, setAllTags] = useState<TagOption[]>([])
@@ -146,6 +148,7 @@ export default function OpportunitiesPage() {
   })
   const [stageFilter, setStageFilter] = useState<string[]>(() => asStringArray(storedFilters.stageFilter))
   const [ownerFilter, setOwnerFilter] = useState<string[]>(() => asStringArray(storedFilters.ownerFilter))
+  const [responsibleFilter, setResponsibleFilter] = useState<string[]>(() => asStringArray(storedFilters.responsibleFilter))
   const [tagFilter, setTagFilter] = useState<string[]>(() => asStringArray(storedFilters.tagFilter))
   const [page, setPage] = useState(1)
   const [activeFilterId, setActiveFilterId] = useState<string | null>(() => readStoredString(ACTIVE_FILTER_STORAGE_KEY))
@@ -159,9 +162,22 @@ export default function OpportunitiesPage() {
 
 
 
+  const [debouncedSearch, setDebouncedSearch] = useState(search)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  // Only the newest request may write results; slower older ones are ignored.
+  const latestRequest = useRef(0)
+
   const fetchOpps = useCallback(async (currentPage: number) => {
+    const requestId = ++latestRequest.current
     setLoading(true)
     const params = new URLSearchParams()
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
+    if (ownerFilter.length > 0) params.set('assigned_to', ownerFilter.join(','))
+    if (responsibleFilter.length > 0) params.set('responsible', responsibleFilter.join(','))
     if (statusFilter) params.set('status', statusFilter)
     if (stageFilter.length > 0) params.set('stage', stageFilter.join(','))
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
@@ -170,21 +186,22 @@ export default function OpportunitiesPage() {
     try {
       const res = await fetch(`/api/marketing/opportunities?${params}`)
       const data = await res.json()
-      setRawOpps(Array.isArray(data.items) ? data.items : [])
+      if (requestId !== latestRequest.current) return
+      setOpps(Array.isArray(data.items) ? data.items : [])
       setTotal(typeof data.total === 'number' ? data.total : 0)
     } finally {
-      setLoading(false)
+      if (requestId === latestRequest.current) setLoading(false)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, JSON.stringify(stageFilter), JSON.stringify(tagFilter)])
+  }, [debouncedSearch, statusFilter, JSON.stringify(stageFilter), JSON.stringify(ownerFilter), JSON.stringify(responsibleFilter), JSON.stringify(tagFilter)])
 
-  useEffect(() => { setPage(1) }, [search, statusFilter, stageFilter, ownerFilter, tagFilter])
+  useEffect(() => { setPage(1) }, [search, statusFilter, stageFilter, ownerFilter, responsibleFilter, tagFilter])
 
   useEffect(() => {
     try {
       window.localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(getCurrentFilterConfig()))
     } catch {}
-  }, [search, statusFilter, stageFilter, ownerFilter, tagFilter])
+  }, [search, statusFilter, stageFilter, ownerFilter, responsibleFilter, tagFilter])
 
   useEffect(() => {
     try {
@@ -197,29 +214,12 @@ export default function OpportunitiesPage() {
     fetchOpps(page)
   }, [fetchOpps, page])
 
-  const opps = (() => {
-    let items = rawOpps
-    if (search) {
-      const q = search.toLowerCase()
-      items = items.filter(
-        (o) =>
-          o.name.toLowerCase().includes(q) ||
-          (o.customer_name ?? '').toLowerCase().includes(q)
-      )
-    }
-    if (ownerFilter.length > 0) {
-      items = items.filter((o) => o.assigned_to && ownerFilter.includes(o.assigned_to))
-    }
-    return items
-  })()
-
-
   const openCount = opps.filter((o) => o.status === 'open').length
   const openValue = opps
     .filter((o) => o.status === 'open' && o.value != null)
     .reduce((s, o) => s + (o.value ?? 0), 0)
 
-  const activeFilters = !!(search || statusFilter || stageFilter.length || ownerFilter.length || tagFilter.length)
+  const activeFilters = !!(search || statusFilter || stageFilter.length || ownerFilter.length || responsibleFilter.length || tagFilter.length)
 
   function getCurrentFilterConfig(): Record<string, unknown> {
     return {
@@ -227,6 +227,7 @@ export default function OpportunitiesPage() {
       statusFilter: statusFilter || null,
       stageFilter: stageFilter.length ? stageFilter : null,
       ownerFilter: ownerFilter.length ? ownerFilter : null,
+      responsibleFilter: responsibleFilter.length ? responsibleFilter : null,
       tagFilter: tagFilter.length ? tagFilter : null,
     }
   }
@@ -238,6 +239,7 @@ export default function OpportunitiesPage() {
     setStageFilter(Array.isArray(sf) ? sf : sf ? [sf as string] : [])
     const of_ = config.ownerFilter
     setOwnerFilter(Array.isArray(of_) ? of_ : of_ ? [of_ as string] : [])
+    setResponsibleFilter(asStringArray(config.responsibleFilter))
     const tf = config.tagFilter
     setTagFilter(Array.isArray(tf) ? tf : tf ? [tf as string] : [])
     setPage(1)
@@ -313,6 +315,13 @@ export default function OpportunitiesPage() {
       header: 'Owner',
       sortValue: (o) => o.assigned_user_name,
       render: (o) => <span className="text-slate-500">{o.assigned_user_name ?? '—'}</span>,
+      className: 'hidden xl:table-cell',
+    },
+    {
+      key: 'responsible',
+      header: 'Responsible',
+      sortValue: (o) => o.responsible_user_name,
+      render: (o) => <span className="text-slate-500">{o.responsible_user_name ?? '—'}</span>,
       className: 'hidden xl:table-cell',
     },
   ]
@@ -397,6 +406,13 @@ export default function OpportunitiesPage() {
             placeholder="All Owners"
             label="Filter by owner"
           />
+          <MultiSelect
+            options={ownerSelectOptions}
+            value={responsibleFilter}
+            onChange={setResponsibleFilter}
+            placeholder="All Responsible"
+            label="Filter by responsible user"
+          />
           {allTags.length > 0 && (
             <MultiSelect
               options={tagSelectOptions}
@@ -419,7 +435,8 @@ export default function OpportunitiesPage() {
             page,
             total,
             pageSize: PAGE_SIZE,
-            itemName: 'opportunit',
+            itemName: 'opportunity',
+            itemNamePlural: 'opportunities',
             onPageChange: setPage,
           }}
           minWidth="900px"
