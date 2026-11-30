@@ -26,7 +26,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (error || !customer) return notFound('Customer not found')
 
   // Fetch related data in parallel
-  const [contactsRes, oppsRes, filesRes, storesRes, tasksRes, assignedUserRes, createdByUserRes, entityTagsRes] = await Promise.all([
+  const [contactsRes, oppsRes, filesRes, storesRes, tasksRes, completedRes, assignedUserRes, createdByUserRes, entityTagsRes] = await Promise.all([
     adminClient.from('crm_contacts').select('id, first_name, last_name, title, email, phone, type_of_contact, department').eq('customer_id', id).is('deleted_at', null).order('last_name'),
     adminClient.from('crm_opportunities').select('id, name, value, status, pipeline_stage, forecast_close_date, assigned_to').eq('customer_id', id).is('deleted_at', null).order('created_at', { ascending: false }),
     adminClient.from('crm_files').select('id, label, url, created_at').eq('customer_id', id).order('created_at', { ascending: false }),
@@ -38,6 +38,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .neq('status', 'completed')
       .order('due_date', { ascending: true })
       .limit(10),
+    adminClient
+      .from('crm_tasks')
+      .select('id, title, updated_at, assigned_to', { count: 'exact' })
+      .eq('customer_id', id)
+      .eq('status', 'completed')
+      .order('updated_at', { ascending: false })
+      .limit(20),
     customer.assigned_to
       ? adminClient.from('users').select('id, display_name, email').eq('id', customer.assigned_to).single()
       : Promise.resolve({ data: null }),
@@ -65,6 +72,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     files: filesRes.data ?? [],
     stores,
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
+    completed_tasks: await withAssigneeNames(adminClient, completedRes.data ?? []),
+    completed_tasks_total: completedRes.count ?? 0,
     assigned_user: assignedUserRes.data ?? null,
     created_by_user: createdByUserRes.data ?? null,
     tags,
@@ -83,7 +92,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Extract tag_ids and strip read-only fields + related arrays
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'assigned_user', 'created_by_user', 'contacts', 'opportunities', 'files', 'brand_data', 'stores', 'tasks', 'crm_notes'])
+  const updates = stripReadOnly(rest, ['tags', 'assigned_user', 'created_by_user', 'contacts', 'opportunities', 'files', 'brand_data', 'stores', 'tasks', 'completed_tasks', 'completed_tasks_total', 'crm_notes'])
 
   const adminClient = createAdminClient()
 

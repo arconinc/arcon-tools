@@ -46,7 +46,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (error || !opp) return notFound('Opportunity not found')
 
   // Fetch related data in parallel
-  const [customerRes, assignedUserRes, tasksRes, historyRes, filesRes, entityTagsRes] = await Promise.all([
+  const [customerRes, assignedUserRes, tasksRes, completedRes, historyRes, filesRes, entityTagsRes] = await Promise.all([
     adminClient.from('crm_customers').select('id, name').eq('id', opp.customer_id).single(),
     opp.assigned_to
       ? adminClient.from('users').select('id, display_name, email').eq('id', opp.assigned_to).single()
@@ -58,6 +58,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .neq('status', 'completed')
       .order('due_date', { ascending: true })
       .limit(10),
+    adminClient
+      .from('crm_tasks')
+      .select('id, title, updated_at, assigned_to', { count: 'exact' })
+      .eq('opportunity_id', id)
+      .eq('status', 'completed')
+      .order('updated_at', { ascending: false })
+      .limit(20),
     adminClient
       .from('crm_opportunity_stage_history')
       .select('*')
@@ -99,6 +106,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     customer: customerRes.data ?? null,
     assigned_user: assignedUserRes.data ?? null,
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
+    completed_tasks: await withAssigneeNames(adminClient, completedRes.data ?? []),
+    completed_tasks_total: completedRes.count ?? 0,
     stage_history: enrichedHistory,
     files: filesRes.data ?? [],
     tags,
@@ -115,7 +124,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Extract tag_ids and strip read-only fields + related arrays
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'customer', 'assigned_user', 'tasks', 'stage_history', 'files', 'customer_name', 'assigned_user_name'])
+  const updates = stripReadOnly(rest, ['tags', 'customer', 'assigned_user', 'tasks', 'completed_tasks', 'completed_tasks_total', 'stage_history', 'files', 'customer_name', 'assigned_user_name'])
 
   const adminClient = createAdminClient()
 

@@ -107,6 +107,7 @@ export async function GET(req: NextRequest) {
 
   const enriched = contacts.map((c: any) => ({
     ...c,
+    name: [c.first_name, c.last_name].filter(Boolean).join(' '),
     customer_name: c.customer_id ? (customerMap[c.customer_id] ?? null) : null,
     vendor_name: c.vendor_id ? (vendorMap[c.vendor_id] ?? null) : null,
     tags: tagsMap[c.id] ?? [],

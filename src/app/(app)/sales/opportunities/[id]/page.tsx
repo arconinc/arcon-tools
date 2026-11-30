@@ -6,6 +6,7 @@ import Link from 'next/link'
 import TagPicker from '@/components/crm/TagPicker'
 import EntitySearchPicker from '@/components/crm/EntitySearchPicker'
 import { CreateTaskModal } from '@/components/crm/CreateTaskModal'
+import { CompletedTasks, type CompletedTask } from '@/components/crm/CompletedTasks'
 import { CrmDetailActions } from '@/components/crm/CrmDetailActions'
 import { CallLogCard } from '@/components/crm/CallLogCard'
 import { TaskCreatedToast } from '@/components/crm/TaskCreatedToast'
@@ -48,6 +49,8 @@ type OppDetail = {
     due_date: string | null; category: string | null
     assigned_to: string | null; assigned_to_name: string | null
   }[]
+  completed_tasks?: CompletedTask[]
+  completed_tasks_total?: number
   stage_history: {
     id: string
     pipeline_stage: string | null
@@ -774,6 +777,11 @@ export default function OpportunityDetailPage() {
                 ))}
               </div>
             )}
+            <CompletedTasks
+              tasks={opp.completed_tasks ?? []}
+              total={opp.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?opportunity_id=${opp.id}`}
+            />
           </div>
 
           {/* Files */}
@@ -814,7 +822,7 @@ export default function OpportunityDetailPage() {
         <div className="space-y-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6">
             <h2 className="text-sm font-semibold text-slate-700 mb-4">All Tasks</h2>
-            {opp.tasks.length === 0 ? (
+            {opp.tasks.length === 0 && !opp.completed_tasks_total ? (
               <div className="text-center text-sm text-slate-400 py-4">
                 No tasks linked to this opportunity.{' '}
                 <button onClick={() => setCreateTaskOpen(true)}
@@ -837,6 +845,11 @@ export default function OpportunityDetailPage() {
                 ))}
               </div>
             )}
+            <CompletedTasks
+              tasks={opp.completed_tasks ?? []}
+              total={opp.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?opportunity_id=${opp.id}`}
+            />
           </div>
         </div>
       )}

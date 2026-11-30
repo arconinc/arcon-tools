@@ -1,5 +1,6 @@
 'use client'
 
+import type { CompletedTask } from '@/components/crm/CompletedTasks'
 import type { CrmNote } from '@/lib/crm/notes'
 import { useEffect, useState } from 'react'
 
@@ -68,6 +69,8 @@ export type CustomerDetail = {
   opportunities: { id: string; name: string; value: number | null; status: string; pipeline_stage: string | null; forecast_close_date: string | null }[]
   files: { id: string; label: string; url: string; created_at: string }[]
   tasks: { id: string; title: string; status: string; priority: string; due_date: string | null; category: string | null; assigned_to: string | null; assigned_to_name: string | null }[]
+  completed_tasks?: CompletedTask[]
+  completed_tasks_total?: number
   crm_notes?: CrmNote[]
   assigned_user: { id: string; display_name: string; email: string } | null
   created_by_user: { id: string; display_name: string; email: string } | null

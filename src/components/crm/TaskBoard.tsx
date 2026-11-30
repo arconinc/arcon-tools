@@ -100,7 +100,13 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
   })
   const [showDelegated, setShowDelegated] = useState(searchParams.get('delegated') === 'true')
   const [hideDelegated, setHideDelegated] = useState(searchParams.get('hide_delegated') === 'true')
-  const [hideCompleted, setHideCompleted] = useState(searchParams.get('hide_completed') !== 'false')
+  // "View tasks" from a customer, contact or opportunity page: that record's tasks only, history included.
+  const recordType = searchParams.get('customer_id') ? 'customer' : searchParams.get('contact_id') ? 'contact' : searchParams.get('opportunity_id') ? 'opportunity' : null
+  const recordId = recordType ? searchParams.get(`${recordType}_id`) : null
+  const [hideCompleted, setHideCompleted] = useState(() => {
+    const p = searchParams.get('hide_completed')
+    return p ? p !== 'false' : !recordType
+  })
   const [sortBy, setSortBy] = useState<'priority' | 'due_date'>(
     searchParams.get('sort') === 'due_date' ? 'due_date' : 'priority'
   )
@@ -269,9 +275,14 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
       params.set('limit', '200')
     }
 
-    pollQueryRef.current = params.toString()
+    // The record view ignores assignee, team and column filters, so nothing linked is left out.
+    const query = recordId
+      ? new URLSearchParams({ [`${recordType}_id`]: recordId, assigned_to: 'all', limit: '200', ...(hideCompleted ? { hide_completed: 'true' } : {}) })
+      : params
+
+    pollQueryRef.current = query.toString()
     setLoading(true)
-    fetch(`/api/marketing/tasks?${params}`)
+    fetch(`/api/marketing/tasks?${query}`)
       .then((r) => { if (!r.ok) throw new Error('Failed'); return r.json() })
       .then((data) => {
         setTasksRaw(Array.isArray(data.tasks) ? data.tasks : [])
@@ -280,7 +291,7 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
       .catch(() => setTasksRaw([]))
       .finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usersKey, teamId, category, showDelegated, hideDelegated, hideCompleted, initialized, view, page, refreshKey, columnFiltersKey, isTeamLocked, teamIdInitialized, myTasksMode, currentUser?.id])
+  }, [usersKey, teamId, category, showDelegated, hideDelegated, hideCompleted, initialized, view, page, refreshKey, columnFiltersKey, isTeamLocked, teamIdInitialized, myTasksMode, currentUser?.id, recordId])
 
   // Background refresh so changes from others (new messages, reassignments)
   // show up without a page reload. Uses the last filter query; skipped when
@@ -912,6 +923,13 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
           />
         </div>
       </div>
+
+      {recordId && (
+        <div style={{ marginBottom: 12, fontSize: 13, color: '#555' }}>
+          Showing tasks linked to this {recordType}.{' '}
+          <button onClick={() => router.replace(pathname)} style={{ color: '#6b1e98', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer' }}>Show all tasks</button>
+        </div>
+      )}
 
       {/* Board / Table */}
       {view === 'kanban' ? (

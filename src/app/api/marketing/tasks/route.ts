@@ -10,7 +10,7 @@ const UNREAD_BASELINE = '2026-09-28T00:00:00Z'
 
 
 // GET /api/marketing/tasks
-// ?assigned_to=me|all|<uuid>|<uuid1>,<uuid2>  ?status=  ?category=  ?team_id=  ?delegated_by_me=true  ?my_teams=true  ?due_before=  ?opportunity_id=  ?customer_id=  ?vendor_id=  ?order_by=created|due_date|sort_order  ?page=1&limit=50
+// ?assigned_to=me|all|<uuid>|<uuid1>,<uuid2>  ?status=  ?category=  ?team_id=  ?delegated_by_me=true  ?my_teams=true  ?due_before=  ?opportunity_id=  ?customer_id=  ?contact_id=  ?vendor_id=  ?order_by=created|due_date|sort_order  ?page=1&limit=50
 export async function GET(req: NextRequest) {
   const appUser = await requireUser()
   if (!appUser) return unauthorized()
@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
   const opportunityId = searchParams.get('opportunity_id')
   const customerId = searchParams.get('customer_id')
   const vendorId = searchParams.get('vendor_id')
+  const contactId = searchParams.get('contact_id')
   const orderBy = searchParams.get('order_by') ?? 'sort_order'
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
@@ -102,8 +103,8 @@ export async function GET(req: NextRequest) {
   const applyFilters = (q: any) => {
     if (hideCompleted) {
       q = q.neq('status', 'completed')
-    } else {
-      // Always hide completed tasks that were last updated more than 2 weeks ago
+    } else if (!customerId && !contactId && !opportunityId) {
+      // Hide completed tasks last updated more than 2 weeks ago, except in a record's own history
       q = q.or(`status.neq.completed,updated_at.gte.${twoWeeksAgo}`)
     }
     if (myTeams) {
@@ -168,6 +169,7 @@ export async function GET(req: NextRequest) {
     if (opportunityId) q = q.eq('opportunity_id', opportunityId)
     if (customerId) q = q.eq('customer_id', customerId)
     if (vendorId) q = q.eq('vendor_id', vendorId)
+    if (contactId) q = q.eq('contact_id', contactId)
     return q
   }
 

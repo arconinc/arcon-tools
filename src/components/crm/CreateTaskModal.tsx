@@ -13,9 +13,12 @@ import { TrashGlyph, ExternalLinkGlyph, PlusGlyph } from '@/components/crm/task/
 import type { Comment, HistoryEntry, TaskAttachment } from '@/hooks/useTask'
 import type { CrmTask, CrmTaskStatus } from '@/types'
 import { uploadAttachmentWithToast } from '@/lib/crm/upload-attachment'
+import EntitySearchPicker from '@/components/crm/EntitySearchPicker'
 
 type DropdownUser = { id: string; display_name: string; email: string }
 type Team = { id: string; key: string; name: string; color: string }
+type RecordLink = { id: string | null; name: string | null }
+const NO_LINK: RecordLink = { id: null, name: null }
 
 function isHtmlContent(str: string) {
   return str.trim().startsWith('<')
@@ -206,6 +209,8 @@ export function TaskFormModal({
   const { user: appUser } = useAppUser()
   const [crmUsers, setCrmUsers] = useState<DropdownUser[]>([])
   const [teams, setTeams] = useState<Team[]>([])
+  const [customerLink, setCustomerLink] = useState<RecordLink>(NO_LINK)
+  const [contactLink, setContactLink] = useState<RecordLink>(NO_LINK)
   const [form, setForm] = useState<TaskForm>(() => task ? formFromTask(task) : emptyForm(defaultTeamId))
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
@@ -227,6 +232,8 @@ export function TaskFormModal({
     initialFormRef.current = initial
     setForm(initial)
     setPendingFiles([])
+    setCustomerLink(NO_LINK)
+    setContactLink(NO_LINK)
     setError(null)
     setEditingField(mode === 'create' ? 'title' : null)
     fetch('/api/marketing/users')
@@ -428,7 +435,9 @@ export function TaskFormModal({
     setSaving(true)
     setError(null)
     try {
-      const linkedPayload = mode === 'create' && linkedEntity ? { [`${linkedEntity.type}_id`]: linkedEntity.id } : {}
+      const linkedPayload = mode !== 'create' ? {}
+        : linkedEntity ? { [`${linkedEntity.type}_id`]: linkedEntity.id }
+        : { customer_id: customerLink.id, contact_id: contactLink.id }
       const payload = {
         title: form.title.trim(),
         assigned_to: form.assigned_to || null,
@@ -472,7 +481,7 @@ export function TaskFormModal({
     }
   }
 
-  const formDirty = pendingFiles.length > 0 || JSON.stringify(form) !== JSON.stringify(initialFormRef.current)
+  const formDirty = pendingFiles.length > 0 || !!customerLink.id || !!contactLink.id || JSON.stringify(form) !== JSON.stringify(initialFormRef.current)
   const isDirty = hasDraft || formDirty
   const canDelete = mode === 'edit' && !!task?.id && !!(appUser?.is_admin || task.created_by === appUser?.id || task.task_owner === appUser?.id)
 
@@ -813,6 +822,27 @@ export function TaskFormModal({
                   </div>
                 )}
               </div>
+
+              {mode === 'create' && !linkedEntity && (
+                <>
+                  <EntitySearchPicker
+                    label="Customer"
+                    apiPath="/api/marketing/customers"
+                    resultsKey="customers"
+                    value={customerLink.id}
+                    displayName={customerLink.name}
+                    onSelect={(id, name) => setCustomerLink({ id, name })}
+                  />
+                  <EntitySearchPicker
+                    label="Contact"
+                    apiPath="/api/marketing/contacts"
+                    resultsKey="contacts"
+                    value={contactLink.id}
+                    displayName={contactLink.name}
+                    onSelect={(id, name) => setContactLink({ id, name })}
+                  />
+                </>
+              )}
 
               <div>
                 <label htmlFor="task-due-date" className="block text-xs font-semibold text-slate-600 mb-1.5">Due date</label>

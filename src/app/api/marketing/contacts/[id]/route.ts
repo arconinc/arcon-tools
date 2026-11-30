@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   if (error || !contact) return notFound('Contact not found')
 
-  const [customerRes, vendorRes, filesRes, tasksRes, entityTagsRes] = await Promise.all([
+  const [customerRes, vendorRes, filesRes, tasksRes, completedRes, entityTagsRes] = await Promise.all([
     contact.customer_id
       ? adminClient.from('crm_customers').select('id, name, website').eq('id', contact.customer_id).single()
       : Promise.resolve({ data: null }),
@@ -41,6 +41,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .order('due_date', { ascending: true })
       .limit(10),
     adminClient
+      .from('crm_tasks')
+      .select('id, title, updated_at, assigned_to', { count: 'exact' })
+      .eq('contact_id', id)
+      .eq('status', 'completed')
+      .order('updated_at', { ascending: false })
+      .limit(20),
+    adminClient
       .from('crm_entity_tags')
       .select('crm_tags(id, name, color)')
       .eq('entity_type', 'contact')
@@ -55,6 +62,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     vendor: vendorRes.data ?? null,
     files: filesRes.data ?? [],
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
+    completed_tasks: await withAssigneeNames(adminClient, completedRes.data ?? []),
+    completed_tasks_total: completedRes.count ?? 0,
     tags,
     crm_notes: await fetchNotes(adminClient, 'contact_id', id),
   })
@@ -68,7 +77,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params
   const body = await req.json()
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'files', 'tasks', 'customer_name', 'vendor_name', 'crm_notes'])
+  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'files', 'tasks', 'completed_tasks', 'completed_tasks_total', 'customer_name', 'vendor_name', 'crm_notes'])
 
   const adminClient = createAdminClient()
 

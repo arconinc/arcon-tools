@@ -7,6 +7,7 @@ import TagPicker from '@/components/crm/TagPicker'
 import EntitySearchPicker from '@/components/crm/EntitySearchPicker'
 import { PlacesAddressAutocomplete } from '@/components/crm/PlacesAddressAutocomplete'
 import { CreateTaskModal } from '@/components/crm/CreateTaskModal'
+import { CompletedTasks, type CompletedTask } from '@/components/crm/CompletedTasks'
 import { CrmDetailActions } from '@/components/crm/CrmDetailActions'
 import { useAppUser } from '@/components/layout/AppShell'
 import { TaskCreatedToast } from '@/components/crm/TaskCreatedToast'
@@ -40,6 +41,8 @@ type ContactDetail = {
   vendor: { id: string; name: string; website: string | null } | null
   files: { id: string; label: string; url: string; created_at: string }[]
   tasks: { id: string; title: string; status: string; priority: string; due_date: string | null; category: string | null; assigned_to: string | null; assigned_to_name: string | null }[]
+  completed_tasks?: CompletedTask[]
+  completed_tasks_total?: number
   crm_notes?: CrmNote[]
 }
 
@@ -769,6 +772,11 @@ export default function ContactDetailPage() {
                   ))}
                 </div>
             }
+            <CompletedTasks
+              tasks={contact.completed_tasks ?? []}
+              total={contact.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?contact_id=${contact.id}`}
+            />
           </div>
         </div>
       )}

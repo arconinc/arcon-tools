@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import TagPicker from '@/components/crm/TagPicker'
 import { CreateTaskModal } from '@/components/crm/CreateTaskModal'
+import { CompletedTasks } from '@/components/crm/CompletedTasks'
 import { PlacesCompanyAutocomplete } from '@/components/crm/PlacesCompanyAutocomplete'
 import { PlacesAddressAutocomplete } from '@/components/crm/PlacesAddressAutocomplete'
 import { TaskCreatedToast } from '@/components/crm/TaskCreatedToast'
@@ -1183,6 +1184,11 @@ export default function CustomerDetailPage() {
                   ))}
                 </div>
             }
+            <CompletedTasks
+              tasks={customer.completed_tasks ?? []}
+              total={customer.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?customer_id=${customer.id}`}
+            />
           </div>
 
           {/* Stores */}
