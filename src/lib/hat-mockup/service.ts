@@ -208,6 +208,7 @@ export async function suggestColors(db: Db, styleId: string, artworkId: string |
     const score = logoColors.length ? Math.min(...logoColors.map((l) => contrastRatio(l, hex))) : 1
     return { id: c.id, name: c.name, hex: c.hex, has_image: !!c.front_image_path, contrast: Math.round(score * 10) / 10 }
   })
-  scored.sort((a, b) => b.contrast - a.contrast)
+  // Colors with an image go first: only they can be drawn, and the list is cut short.
+  scored.sort((a, b) => Number(b.has_image) - Number(a.has_image) || b.contrast - a.contrast)
   return { total: scored.length, suggestions: scored.slice(0, limit), logoColors }
 }

@@ -31,15 +31,18 @@ export async function POST(req: Request) {
 
     let color: Color | null = null
     if (isUuid(colorId)) {
-      const { data } = await db.from('hat_colors').select(COLOR_FIELDS).eq('id', colorId).maybeSingle<Color>()
-      if (!data) return badRequest('Hat color not found')
+      const { data, error } = await db.from('hat_colors').select(COLOR_FIELDS).eq('id', colorId).maybeSingle<Color>()
+      if (error) throw new Error(error.message)
+      if (!data)return badRequest('Hat color not found')
       color = data
     } else {
       const parsed = parseImageName(file.name)
       if (!parsed) return badRequest('Expected a Richardson filename like 112_Black-White_FINAL.jpg')
-      const { data: style } = await db.from('hat_styles').select('id').eq('vendor', 'richardson').eq('style_number', parsed.styleNumber).maybeSingle()
+      const { data: style, error: styleError } = await db.from('hat_styles').select('id').eq('vendor', 'richardson').eq('style_number', parsed.styleNumber).maybeSingle()
+      if (styleError) throw new Error(styleError.message)
       if (!style) return badRequest(`Style ${parsed.styleNumber} is not in the catalog`)
-      const { data: colors } = await db.from('hat_colors').select(COLOR_FIELDS).eq('style_id', style.id).eq('is_active', true).order('name')
+      const { data: colors, error: colorsError } = await db.from('hat_colors').select(COLOR_FIELDS).eq('style_id', style.id).eq('is_active', true).order('name')
+      if (colorsError) throw new Error(colorsError.message)
       const list = (colors ?? []) as Color[]
       color = matchImageColor(parsed.color, list)
       if (!color) return ok({ matched: false, colors: list.map(({ id, name }) => ({ id, name })) })
