@@ -819,7 +819,12 @@ export default function CustomerDetailPage() {
                 </div>
               </div>
 
-            <CustomerAccountFields customer={customer} />
+            <CustomerAccountFields
+              customer={customer}
+              form={edit.editing ? ef : null}
+              onChange={edit.handleEditChange}
+              onToggle={edit.handleEditBoolChange}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
               {(edit.editing || customer.billing_address1 || customer.billing_city || customer.shipping_address1 || customer.shipping_city) && (
