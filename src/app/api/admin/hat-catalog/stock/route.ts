@@ -51,11 +51,11 @@ export async function POST(req: Request) {
     const { error } = await db.from('hat_colors').upsert(rows, { onConflict: 'style_id,color_code' })
     if (error) throw new Error(error.message)
 
-    // Colors of these styles that the file no longer lists.
+    // Colors the file no longer lists, including every color of a style that dropped out entirely.
     const { error: staleError } = await db
       .from('hat_colors')
       .update({ is_active: false })
-      .in('style_id', [...totals.keys()])
+      .in('style_id', styles.map((s) => s.id))
       .or(`inventory_checked_at.is.null,inventory_checked_at.lt.${checkedAt}`)
     if (staleError) throw new Error(staleError.message)
 
@@ -64,6 +64,12 @@ export async function POST(req: Request) {
       if (!ids.length) continue
       const { error: styleError } = await db.from('hat_styles').update({ inventory_status: status, inventory_checked_at: checkedAt }).in('id', ids)
       if (styleError) throw new Error(styleError.message)
+    }
+
+    const absent = styles.filter((s) => !totals.has(s.id)).map((s) => s.id)
+    if (absent.length) {
+      const { error: absentError } = await db.from('hat_styles').update({ inventory_status: 'unverified', inventory_checked_at: null }).in('id', absent)
+      if (absentError) throw new Error(absentError.message)
     }
 
     return ok({
