@@ -9,6 +9,9 @@ import {
   mapOpportunity,
   mapOrganisation,
   mapTask,
+  recordLinks,
+  stateChangeReason,
+  classifyEdit,
   gapFill,
   nameFromEmailLocal,
 } from '../../../scripts/insightly/map.mjs'
@@ -220,5 +223,46 @@ describe('mapTask', () => {
 
   it('escapes details into safe HTML', () => {
     expect(mapTask({ ...base, DETAILS: 'a &lt;script&gt;\nb' }).row.description).toBe('<p>a &lt;script&gt;<br>b</p>')
+  })
+})
+
+describe('recordLinks', () => {
+  it('keeps record links from API notes and drops leads', () => {
+    expect(recordLinks([{ LINK_OBJECT_NAME: 'Opportunity', LINK_OBJECT_ID: 5 }, { LINK_OBJECT_NAME: 'Lead', LINK_OBJECT_ID: 6 }])).toEqual([{ kind: 'opportunity', insightlyId: '5' }])
+    expect(recordLinks(undefined)).toEqual([])
+  })
+})
+
+describe('stateChangeReason', () => {
+  it('reads the status and reason from a state change entry', () => {
+    expect(stateChangeReason("Opportunity state changed to 'WON'\r\nReason: Repeat Order")).toEqual({ status: 'won', reason: 'Repeat Order' })
+  })
+
+  it('ignores stage changes and entries without a reason', () => {
+    expect(stateChangeReason("Opportunity Pipeline stage changed to 'Send Quote'")).toBeNull()
+    expect(stateChangeReason("Opportunity state changed to 'LOST'")).toBeNull()
+  })
+})
+
+describe('classifyEdit', () => {
+  it('writes only what Insightly changed and Arc did not', () => {
+    expect(classifyEdit('name', { base: 'A', arc: 'A', live: 'B' })).toBe('update')
+    expect(classifyEdit('name', { base: 'A', arc: 'C', live: 'A' })).toBe('arc')
+    expect(classifyEdit('name', { base: 'A', arc: 'C', live: 'B' })).toBe('review')
+    expect(classifyEdit('title', { base: null, arc: null, live: 'Buyer' })).toBe('fill')
+  })
+
+  it('never clears a value and ignores formatting', () => {
+    expect(classifyEdit('name', { base: 'A', arc: 'A', live: null })).toBe('review')
+    expect(classifyEdit('phone', { base: null, arc: '(555) 123-4567', live: '555.123.4567' })).toBe('same')
+    expect(classifyEdit('value', { base: '100.0000', arc: 100, live: 100 })).toBe('same')
+  })
+})
+
+describe('mapOrganisation email domains', () => {
+  it('reads both the export and API shapes', () => {
+    expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: ['a.com', 'b.com'] }).row.email_domains).toBe('a.com, b.com')
+    expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: [{ EMAIL_DOMAIN_ID: 2, EMAIL_DOMAIN: 'c.gov' }] }).row.email_domains).toBe('c.gov')
+    expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: [] }).row.email_domains).toBeNull()
   })
 })
