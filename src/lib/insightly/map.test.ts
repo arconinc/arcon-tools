@@ -8,6 +8,7 @@ import {
   mapContactMeta,
   mapOpportunity,
   mapOrganisation,
+  mapTask,
   gapFill,
   nameFromEmailLocal,
 } from '../../../scripts/insightly/map.mjs'
@@ -199,5 +200,25 @@ describe('nameFromEmailLocal', () => {
     expect(nameFromEmailLocal('Ann', 'Lee')).toEqual({ first: 'Ann', last: 'Lee' })
     expect(nameFromEmailLocal('Ann', null)).toEqual({ first: 'Ann', last: null })
     expect(nameFromEmailLocal('shalynn@visualpromotions.net', null)).toEqual({ first: 'shalynn@visualpromotions.net', last: null })
+  })
+})
+
+describe('mapTask', () => {
+  const base = { TASK_ID: 7, TITLE: 'Call', COMPLETED: false, PRIORITY: 3, DUE_DATE: '2026-05-01 00:00:00', DATE_CREATED_UTC: '2026-04-01 10:00:00', DATE_UPDATED_UTC: '2026-04-02 10:00:00' }
+
+  it('collects record links, ignoring leads and projects', () => {
+    const task = mapTask({ ...base, OPPORTUNITY_ID: 3, LINKS: [{ LINK_OBJECT_NAME: 'Contact', LINK_OBJECT_ID: 1 }, { LINK_OBJECT_NAME: 'Lead', LINK_OBJECT_ID: 2 }] })
+    expect(task.links).toEqual([{ kind: 'contact', insightlyId: '1' }, { kind: 'opportunity', insightlyId: '3' }])
+    expect(task.row).toMatchObject({ insightly_task_id: '7', status: 'not_started', priority: 'high', progress: 0, due_date: '2026-05-01' })
+  })
+
+  it('marks completed tasks and dates them by completion', () => {
+    const { row } = mapTask({ ...base, COMPLETED: true, COMPLETED_DATE_UTC: '2026-04-20 09:00:00', PRIORITY: null })
+    expect(row).toMatchObject({ status: 'completed', priority: 'medium', progress: 100 })
+    expect(row.updated_at).toContain('2026-04-20')
+  })
+
+  it('escapes details into safe HTML', () => {
+    expect(mapTask({ ...base, DETAILS: 'a &lt;script&gt;\nb' }).row.description).toBe('<p>a &lt;script&gt;<br>b</p>')
   })
 })
