@@ -185,7 +185,9 @@ export function PipelineBar({
   oppName?: string
 }) {
   const isClosed = status === 'won' || status === 'lost'
-  const currentIdx = currentStage ? STAGES.indexOf(currentStage) : -1
+  // Won/lost is a status, not a stage; the stored stage is just where it was when imported/closed.
+  const shownStage = isClosed ? null : currentStage
+  const currentIdx = shownStage ? STAGES.indexOf(shownStage) : -1
   const prevStatusRef = useRef(status)
   const [showWonOverlay, setShowWonOverlay] = useState(false)
   const [wonBadgeKey, setWonBadgeKey] = useState(0)
@@ -247,9 +249,9 @@ export function PipelineBar({
 
 
       {/* Stage steps */}
-      <div className="flex items-center gap-0 mb-4">
+      <div className={`flex items-center gap-0 mb-4 ${isClosed ? 'opacity-50' : ''}`}>
         {STAGES.map((stage, idx) => {
-          const isActive = stage === currentStage
+          const isActive = stage === shownStage
           const isPast = currentIdx > idx
           const isClickable = !disabled && !isClosed
 

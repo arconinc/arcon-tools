@@ -5,6 +5,8 @@ import { unauthorized, forbidden, badRequest, notFound, serverError, ok } from '
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { setEntityTags } from '@/lib/crm/tags'
 import { withAssigneeNames } from '@/lib/crm/task-enrich'
+import { completeOpenTasksForOpportunity } from '@/lib/crm/complete-opportunity-tasks'
+import * as Sentry from '@sentry/nextjs'
 import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
 
 // Fields that trigger a stage history row on change
@@ -194,6 +196,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .single()
 
   if (error) return serverError(error.message)
+
+  if (newStatus === 'won' || newStatus === 'lost') {
+    const { error: taskError } = await completeOpenTasksForOpportunity(adminClient, id)
+    if (taskError) Sentry.captureException(taskError)
+  }
   return ok(data)
 }
 
