@@ -34,6 +34,7 @@ interface AppShellProps {
   isImpersonating?: boolean
   impersonatedUserName?: string
   evaluatedFlags?: Record<string, boolean>
+  hasInternalVendors?: boolean
 }
 
 type NavBadge = { text: string; variant: 'purple' | 'green' | 'muted' }
@@ -119,7 +120,7 @@ const TEAM_KEY_TO_TASKS_LABEL: Record<string, string> = {
   az_warehouse: 'AZ Tasks',
 }
 
-function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Record<string, boolean> = {}, teams: NavTeam[] = []): NavSection[] {
+function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Record<string, boolean> = {}, teams: NavTeam[] = [], hasInternalVendors = false): NavSection[] {
   const filter = (items: NavItemDef[]) =>
     items.filter(item => {
       if (item.adminOnly && !isAdmin) return false
@@ -225,6 +226,7 @@ function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Recor
       items: [
         { href: '/expense-reports', label: 'Expense Reports', icon: ClipboardListIcon, adminMatch: true, featureFlag: 'expense-reports' },
         { href: '/admin/expense-reports', label: 'Expense Report Approvals', icon: ClipboardListIcon, adminMatch: true, adminOnly: true, featureFlag: 'expense-reports' },
+        ...(hasInternalVendors ? [{ href: '/accounting/internal-vendors', label: 'Internal Vendors', icon: LockIcon, adminMatch: true } as NavItemDef] : []),
         { href: '/documents/accounting', label: 'Documents', icon: DocumentIcon, adminMatch: true },
       ],
     },
@@ -290,7 +292,7 @@ function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Recor
 
 // ── AppShell ──────────────────────────────────────────────────────────────────
 
-export default function AppShell({ children, user, isImpersonating, impersonatedUserName, evaluatedFlags = {} }: AppShellProps) {
+export default function AppShell({ children, user, isImpersonating, impersonatedUserName, evaluatedFlags = {}, hasInternalVendors = false }: AppShellProps) {
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
@@ -478,7 +480,7 @@ export default function AppShell({ children, user, isImpersonating, impersonated
     .toUpperCase()
     .slice(0, 2)
 
-  const navSections = buildNavSections(user.is_admin, user.roles ?? [], evaluatedFlags, navTeams)
+  const navSections = buildNavSections(user.is_admin, user.roles ?? [], evaluatedFlags, navTeams, hasInternalVendors)
   const sidebarWidth = sidebarCollapsed ? 52 : 228
 
   return (

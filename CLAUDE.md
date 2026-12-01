@@ -58,6 +58,7 @@ src/
       server.ts       # createClient() — server components + route handlers
       admin.ts        # createAdminClient() — bypasses RLS, use after auth check only
     auth/get-effective-user.ts  # Resolves real vs. impersonated user
+    internal-vendors/     # Accounting logins; own access list, no admin bypass or impersonation
     notifications/
       registry.ts     # NotificationDefinition + NOTIFICATION_REGISTRY
       dispatch.ts     # dispatchNotification()
