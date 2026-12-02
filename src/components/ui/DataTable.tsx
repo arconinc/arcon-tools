@@ -36,6 +36,8 @@ type DataTableProps<T> = {
   pagination?: Pagination
   minWidth?: string
   resizable?: boolean
+  sort?: { key: string; direction: SortDirection }
+  onSortChange?: (sort: { key: string; direction: SortDirection }) => void
 }
 
 function normalizeSortValue(value: SortValue): string | number {
@@ -117,9 +119,14 @@ export function DataTable<T>({
   pagination,
   minWidth = '760px',
   resizable = false,
+  sort,
+  onSortChange,
 }: DataTableProps<T>) {
-  const [sortKey, setSortKey] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
+  const [localSortKey, setSortKey] = useState<string | null>(null)
+  const [localSortDirection, setSortDirection] = useState<SortDirection>('asc')
+  // Controlled (server-side) sort: the caller orders the rows, the table only shows the arrows and reports clicks.
+  const sortKey = sort ? sort.key : localSortKey
+  const sortDirection = sort ? sort.direction : localSortDirection
   const [colWidths, setColWidths] = useState<Record<string, number>>(() =>
     Object.fromEntries(columns.filter((c) => c.width).map((c) => [c.key, c.width!]))
   )
@@ -148,11 +155,11 @@ export function DataTable<T>({
 
   const sortedRows = useMemo(() => {
     const sortColumn = columns.find((column) => column.key === sortKey)
-    if (!sortColumn?.sortValue) return rows
+    if (sort || !sortColumn?.sortValue) return rows
 
     const getSortValue = sortColumn.sortValue
     return [...rows].sort((a, b) => compareSortValues(getSortValue(a), getSortValue(b), sortDirection))
-  }, [columns, rows, sortDirection, sortKey])
+  }, [columns, rows, sort, sortDirection, sortKey])
 
   const totalPages = pagination ? Math.max(1, Math.ceil(pagination.total / pagination.pageSize)) : 1
   const rangeFrom = pagination && pagination.total === 0 ? 0 : pagination ? (pagination.page - 1) * pagination.pageSize + 1 : 0
@@ -160,6 +167,10 @@ export function DataTable<T>({
 
   function updateSort(column: DataTableColumn<T>) {
     if (!column.sortValue) return
+    if (onSortChange) {
+      onSortChange({ key: column.key, direction: sortKey === column.key && sortDirection === 'asc' ? 'desc' : 'asc' })
+      return
+    }
     if (sortKey === column.key) {
       setSortDirection((current) => current === 'asc' ? 'desc' : 'asc')
       return

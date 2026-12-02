@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
-import { unauthorized, forbidden, badRequest, notFound, serverError, ok } from '@/lib/api/respond'
+import { unauthorized, badRequest, notFound, serverError, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { setEntityTags } from '@/lib/crm/tags'
 import { withAssigneeNames } from '@/lib/crm/task-enrich'
@@ -48,11 +48,22 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (error || !opp) return notFound('Opportunity not found')
 
   // Fetch related data in parallel
-  const [customerRes, assignedUserRes, tasksRes, completedRes, historyRes, filesRes, entityTagsRes] = await Promise.all([
+  const [customerRes, assignedUserRes, responsibleUserRes, customerContactsRes, tasksRes, completedRes, historyRes, filesRes, entityTagsRes] = await Promise.all([
     adminClient.from('crm_customers').select('id, name').eq('id', opp.customer_id).single(),
     opp.assigned_to
       ? adminClient.from('users').select('id, display_name, email').eq('id', opp.assigned_to).single()
       : Promise.resolve({ data: null }),
+    opp.responsible_user_id
+      ? adminClient.from('users').select('id, display_name, email').eq('id', opp.responsible_user_id).single()
+      : Promise.resolve({ data: null }),
+    // All contacts at the customer; the one tied to this opportunity is flagged on the client via contact_id.
+    // The linked contact is always included, even if it belongs to another company.
+    adminClient
+      .from('crm_contacts')
+      .select('id, first_name, last_name, title, email, phone, customer_id')
+      .is('deleted_at', null)
+      .or(opp.contact_id ? `customer_id.eq.${opp.customer_id},id.eq.${opp.contact_id}` : `customer_id.eq.${opp.customer_id}`)
+      .order('last_name'),
     adminClient
       .from('crm_tasks')
       .select('id, title, status, priority, due_date, category, assigned_to')
@@ -107,6 +118,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     ...opp,
     customer: customerRes.data ?? null,
     assigned_user: assignedUserRes.data ?? null,
+    responsible_user: responsibleUserRes.data ?? null,
+    customer_contacts: customerContactsRes.data ?? [],
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
     completed_tasks: await withAssigneeNames(adminClient, completedRes.data ?? []),
     completed_tasks_total: completedRes.count ?? 0,
@@ -126,7 +139,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Extract tag_ids and strip read-only fields + related arrays
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'customer', 'assigned_user', 'tasks', 'completed_tasks', 'completed_tasks_total', 'stage_history', 'files', 'customer_name', 'assigned_user_name'])
+  const updates = stripReadOnly(rest, ['tags', 'customer', 'assigned_user', 'tasks', 'completed_tasks', 'completed_tasks_total', 'stage_history', 'files', 'customer_name', 'assigned_user_name', 'responsible_user', 'customer_contacts'])
 
   const adminClient = createAdminClient()
 
@@ -205,11 +218,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return ok(data)
 }
 
-// DELETE /api/marketing/opportunities/[id] — admin only. Soft delete: sets deleted_at. Nothing is removed from the table.
+// DELETE /api/marketing/opportunities/[id] — any signed-in CRM user (row action for no-longer-relevant deals).
+// Soft delete: sets deleted_at. Nothing is removed from the table.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const appUser = await requireUser()
   if (!appUser) return unauthorized()
-  if (!appUser.is_admin) return forbidden()
 
   const { id } = await params
   const adminClient = createAdminClient()

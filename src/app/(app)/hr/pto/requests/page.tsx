@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, useEffect } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { PtoRequest, PTO_REASON_LABELS } from '@/types'
 import { DataTable, type DataTableColumn, FilterPillGroup, type FilterPillOption } from '@/components/ui'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -69,6 +70,7 @@ export default function HrPtoRequestsPage() {
   const [comment, setComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
+  useEscapeKey(() => setModal(null), !!modal)
 
   useEffect(() => {
     fetch('/api/hr/pto/review')

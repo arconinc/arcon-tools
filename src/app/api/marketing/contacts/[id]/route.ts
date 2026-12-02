@@ -25,7 +25,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   if (error || !contact) return notFound('Contact not found')
 
-  const [customerRes, vendorRes, filesRes, tasksRes, completedRes, entityTagsRes] = await Promise.all([
+  const [oppsRes, customerRes, vendorRes, filesRes, tasksRes, completedRes, entityTagsRes] = await Promise.all([
+    // Opportunities tied to this contact, or to their company.
+    adminClient
+      .from('crm_opportunities')
+      .select('id, name, value, status, pipeline_stage, forecast_close_date, contact_id, customer_id')
+      .is('deleted_at', null)
+      .or(contact.customer_id ? `contact_id.eq.${id},customer_id.eq.${contact.customer_id}` : `contact_id.eq.${id}`)
+      .order('created_at', { ascending: false }),
     contact.customer_id
       ? adminClient.from('crm_customers').select('id, name, website').eq('id', contact.customer_id).single()
       : Promise.resolve({ data: null }),
@@ -60,6 +67,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     ...contact,
     customer: customerRes.data ?? null,
     vendor: vendorRes.data ?? null,
+    opportunities: oppsRes.data ?? [],
     files: filesRes.data ?? [],
     tasks: await withAssigneeNames(adminClient, tasksRes.data ?? []),
     completed_tasks: await withAssigneeNames(adminClient, completedRes.data ?? []),
@@ -77,7 +85,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params
   const body = await req.json()
   const { tag_ids, ...rest } = body
-  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'files', 'tasks', 'completed_tasks', 'completed_tasks_total', 'customer_name', 'vendor_name', 'crm_notes'])
+  const updates = stripReadOnly(rest, ['tags', 'customer', 'vendor', 'opportunities', 'files', 'tasks', 'completed_tasks', 'completed_tasks_total', 'customer_name', 'vendor_name', 'crm_notes'])
 
   const adminClient = createAdminClient()
 

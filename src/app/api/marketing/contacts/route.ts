@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
 import { unauthorized, badRequest, serverError, created, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
+import { parseContactSort } from '@/lib/crm/contact-grid-prefs'
 
 function ilikePattern(value: string) {
   return `%${value.replace(/[%,()]/g, '').trim()}%`
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
   const vendorId = searchParams.get('vendor_id')
   const type = searchParams.get('type')
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
+  const sort = parseContactSort(searchParams.get('sort'), searchParams.get('dir'))
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -63,8 +65,9 @@ export async function GET(req: NextRequest) {
         .from('crm_contacts')
         .select('id, first_name, last_name, title, email, phone, type_of_contact, customer_id, vendor_id, created_at, updated_at')
         .is('deleted_at', null)
+        .order(sort.column, { ascending: sort.dir === 'asc', nullsFirst: false })
         .order('last_name')
-        .order('first_name')
+        .order('first_name') // stable tiebreak
     ).range(from, to),
   ])
 

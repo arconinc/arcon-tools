@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { BannerSlide } from '@/types'
 import { ConfirmButton } from '@/components/ui/ConfirmButton'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -583,6 +584,7 @@ function PreviewModal({
   onPublish: () => void
   publishing: boolean
 }) {
+  useEscapeKey(onClose)
   const [current, setCurrent] = useState(initialIndex)
 
   useEffect(() => {

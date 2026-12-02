@@ -5,6 +5,7 @@ import { opportunitySearchFilter } from '@/lib/crm/postgrest'
 import { unauthorized, badRequest, serverError, created, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
 import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
+import { OPPORTUNITY_SORTS, parseOpportunitySort } from '@/lib/crm/opportunity-sort'
 
 async function validateOpportunityOwner(adminClient: ReturnType<typeof createAdminClient>, assignedTo: unknown) {
   if (typeof assignedTo !== 'string' || assignedTo.trim() === '') {
@@ -39,6 +40,7 @@ export async function GET(req: NextRequest) {
   const customerId = searchParams.get('customer_id')
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
   const search = searchParams.get('search')?.trim()
+  const sort = parseOpportunitySort(searchParams.get('sort'), searchParams.get('dir'))
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -91,9 +93,10 @@ export async function GET(req: NextRequest) {
     applyFilters(
       adminClient
         .from('crm_opportunities')
-        .select('id, name, customer_id, assigned_to, responsible_user_id, pipeline_stage, value, probability, status, category, forecast_close_date, closed_at, created_at, updated_at')
+        .select('id, name, customer_id, contact_id, assigned_to, responsible_user_id, pipeline_stage, value, probability, status, category, forecast_close_date, closed_at, created_at, updated_at, crm_customers(name), crm_contacts(first_name, last_name)')
         .is('deleted_at', null)
-        .order('created_at', { ascending: false })
+        .order(OPPORTUNITY_SORTS[sort.key], { ascending: sort.dir === 'asc', nullsFirst: false })
+        .order('created_at', { ascending: false }) // stable tiebreak
     ).range(from, to),
   ])
 
@@ -104,15 +107,11 @@ export async function GET(req: NextRequest) {
 
   // Collect unique user IDs and customer IDs for enrichment
   const userIds = [...new Set(rows.flatMap((o: any) => [o.assigned_to, o.responsible_user_id]).filter(Boolean))]
-  const custIds = [...new Set(rows.map((o: any) => o.customer_id).filter(Boolean))]
   const oppIds = rows.map((o: any) => o.id)
 
-  const [usersRes, custsRes, entityTagsRes] = await Promise.all([
+  const [usersRes, entityTagsRes] = await Promise.all([
     userIds.length > 0
       ? adminClient.from('users').select('id, display_name').in('id', userIds)
-      : Promise.resolve({ data: [] }),
-    custIds.length > 0
-      ? adminClient.from('crm_customers').select('id, name').in('id', custIds)
       : Promise.resolve({ data: [] }),
     oppIds.length > 0
       ? adminClient
@@ -126,9 +125,6 @@ export async function GET(req: NextRequest) {
   const usersMap: Record<string, string> = {}
   for (const u of usersRes.data ?? []) usersMap[u.id] = u.display_name
 
-  const custsMap: Record<string, string> = {}
-  for (const c of custsRes.data ?? []) custsMap[c.id] = c.name
-
   // Build tags map: entity_id -> CrmTag[]
   const tagsMap: Record<string, any[]> = {}
   for (const row of entityTagsRes.data ?? []) {
@@ -138,11 +134,12 @@ export async function GET(req: NextRequest) {
     if (tag) tagsMap[eid].push(tag)
   }
 
-  const enriched = rows.map((o: any) => ({
+  const enriched = rows.map(({ crm_customers, crm_contacts, ...o }: any) => ({
     ...o,
     assigned_user_name: o.assigned_to ? (usersMap[o.assigned_to] ?? null) : null,
     responsible_user_name: o.responsible_user_id ? (usersMap[o.responsible_user_id] ?? null) : null,
-    customer_name: o.customer_id ? (custsMap[o.customer_id] ?? null) : null,
+    customer_name: crm_customers?.name ?? null,
+    contact_name: crm_contacts ? [crm_contacts.first_name, crm_contacts.last_name].filter(Boolean).join(' ') || null : null,
     tags: tagsMap[o.id] ?? [],
   }))
 

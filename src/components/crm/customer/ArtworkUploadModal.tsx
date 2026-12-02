@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import type { ArtworkItem } from '@/hooks/useArtwork'
 
 type Props = {
@@ -19,6 +20,8 @@ export function ArtworkUploadModal({ open, customerId, onClose, onAdded }: Props
   const [dropboxUrl, setDropboxUrl] = useState('')
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEscapeKey(() => { reset(); onClose() }, open)
 
   if (!open) return null
 

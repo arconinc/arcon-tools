@@ -19,4 +19,13 @@ describe('GET /api/marketing/opportunities', () => {
     expect(calls).toContainEqual(['in', 'responsible_user_id', ['a', 'b']])
     expect(calls.some((c) => c[0] === 'in' && c[1] === 'assigned_to')).toBe(false)
   })
+
+  it('sorts by customer name ascending unless told otherwise', async () => {
+    calls.length = 0
+    await GET(new NextRequest('http://x/api/marketing/opportunities'))
+    expect(calls).toContainEqual(['order', 'crm_customers(name)', { ascending: true, nullsFirst: false }])
+    calls.length = 0
+    await GET(new NextRequest('http://x/api/marketing/opportunities?sort=value&dir=desc'))
+    expect(calls).toContainEqual(['order', 'value', { ascending: false, nullsFirst: false }])
+  })
 })

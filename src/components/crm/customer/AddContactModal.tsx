@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 
 type ContactForm = {
   first_name: string
@@ -24,6 +25,8 @@ export function AddContactModal({ open, customerId, onClose, onContactAdded }: P
   const [form, setForm] = useState<ContactForm>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEscapeKey(handleClose, open)
 
   if (!open) return null
 

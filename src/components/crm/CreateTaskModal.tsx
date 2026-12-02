@@ -284,6 +284,7 @@ export function TaskFormModal({
     if (!open) return
     function handleEscape(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
+      e.preventDefault() // tells a modal underneath (opportunity detail) that Esc is already handled
       if (openDropdown) setOpenDropdown(null)
       else handleCloseRef.current()
     }

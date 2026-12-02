@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { withGreeting } from '@/lib/hat-concepts/email'
 
 type Contact = { id: string; first_name: string | null; last_name: string | null; title: string | null; email: string }
@@ -87,6 +88,8 @@ export function HatConceptEmailPanel({ conceptId, open, onClose }: { conceptId: 
       setSending(false)
     }
   }
+
+  useEscapeKey(onClose, open)
 
   if (!open) return null
 

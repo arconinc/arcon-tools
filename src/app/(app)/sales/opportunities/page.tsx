@@ -6,13 +6,22 @@ import { opportunityStatusBadge } from '@/lib/badges'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { FilterPillGroup, type FilterPillOption } from '@/components/ui/FilterPill'
 import { MultiSelect, type MultiSelectOption } from '@/components/ui/MultiSelect'
-import { SavedFiltersMenu } from '@/components/ui/SavedFiltersMenu'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { DetailModal } from '@/components/ui/DetailModal'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { useGridPrefs } from '@/hooks/useGridPrefs'
+import { useDetailModal } from '@/hooks/useDetailModal'
+import { OpportunityDetail } from '@/components/crm/opportunity/OpportunityDetail'
+import { CloseReasonModal } from '@/components/crm/opportunity/CloseReasonModal'
+import { StageTip } from '@/components/crm/opportunity/StageTip'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
+import { useResponsibleOptions } from '@/hooks/useResponsibleOptions'
+import { responsibleLabel } from '@/lib/crm/responsible-options'
+import { parseGridPrefs, DEFAULT_GRID_PREFS, type OpportunityGridPrefs } from '@/lib/crm/opportunity-grid-prefs'
 
 const PAGE_SIZE = 100
 const PAGE_KEY = 'marketing/opportunities'
-const FILTER_STORAGE_KEY = `savedFilters:current:${PAGE_KEY}`
-const ACTIVE_FILTER_STORAGE_KEY = `savedFilters:active:${PAGE_KEY}`
+const PREFS_KEY_PREFIX = 'opportunityGridPrefs:'
 
 type TagOption = { id: string; name: string; color: string }
 
@@ -21,8 +30,7 @@ type OppListItem = {
   name: string
   customer_id: string
   customer_name: string | null
-  assigned_to: string | null
-  assigned_user_name: string | null
+  contact_name: string | null
   responsible_user_name: string | null
   pipeline_stage: string | null
   value: number | null
@@ -35,35 +43,6 @@ type OppListItem = {
 }
 
 type StatusFilter = '' | 'open' | 'won' | 'lost' | 'stalled'
-
-type StoredOpportunityFilters = {
-  search?: unknown
-  statusFilter?: unknown
-  stageFilter?: unknown
-  ownerFilter?: unknown
-  responsibleFilter?: unknown
-  tagFilter?: unknown
-}
-
-function readStoredFilters(): StoredOpportunityFilters {
-  if (typeof window === 'undefined') return {}
-  try {
-    const stored = window.localStorage.getItem(FILTER_STORAGE_KEY)
-    return stored ? JSON.parse(stored) : {}
-  } catch {
-    return {}
-  }
-}
-
-function readStoredString(key: string) {
-  if (typeof window === 'undefined') return null
-  try { return window.localStorage.getItem(key) } catch { return null }
-}
-
-function asStringArray(value: unknown) {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string')
-  return typeof value === 'string' && value ? [value] : []
-}
 
 const STAGES = ['Send Quote', 'Follow Up on Quote', 'Quote Accepted', 'Send Thank You Email']
 
@@ -105,16 +84,64 @@ function PipelineMini({ stage, status }: { stage: string | null; status: string 
 
         return (
           <div key={s} className="flex items-center flex-1 min-w-0">
+            <StageTip stage={s} className="flex flex-1 min-w-0">
             <div
-              title={s}
               className={`flex-1 py-1 text-[10px] font-medium text-center truncate ${segColor} ${idx === 0 ? 'rounded-l' : ''} ${idx === STAGES.length - 1 ? 'rounded-r' : ''}`}
             />
+            </StageTip>
             {idx < STAGES.length - 1 && (
               <div className={`w-0 h-0 border-t-[10px] border-b-[10px] border-l-[7px] border-t-transparent border-b-transparent z-10 -mx-px flex-shrink-0 ${arrowColor}`} />
             )}
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// Status badge that opens a small menu: close the deal as Won or Lost, or Delete it.
+// The menu is position:fixed so the table's horizontal scroll container can't clip it.
+function StatusMenu({ opp, onWon, onLost, onReopen, onDelete }: { opp: OppListItem; onWon: () => void; onLost: () => void; onReopen: () => void; onDelete: () => void }) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  useEscapeKey(() => setPos(null), !!pos)
+  useEffect(() => {
+    if (!pos) return
+    const close = () => setPos(null)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close) }
+  }, [pos])
+
+  const canClose = opp.status === 'open' || opp.status === 'stalled'
+  const item = 'block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-50'
+  const pick = (fn: () => void) => () => { setPos(null); fn() }
+
+  return (
+    <div onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setPos(pos ? null : { x: r.left, y: r.bottom + 4 })
+        }}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold capitalize ${opportunityStatusBadge(opp.status) ?? 'bg-slate-100 text-slate-600'}`}
+      >
+        {opp.status}
+        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" /></svg>
+      </button>
+      {pos && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setPos(null)} />
+          <div role="menu" style={{ left: pos.x, top: pos.y }} className="fixed z-50 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+            {canClose && <button role="menuitem" onClick={pick(onWon)} className={`${item} text-green-700`}>Won</button>}
+            {canClose && <button role="menuitem" onClick={pick(onLost)} className={`${item} text-red-700`}>Lost</button>}
+            {(opp.status === 'won' || opp.status === 'lost') && <button role="menuitem" onClick={pick(onReopen)} className={`${item} text-slate-700`}>Re-open</button>}
+            <button role="menuitem" onClick={pick(onDelete)} title="Remove an opportunity that is no longer relevant" className={`${item} text-slate-600 hover:text-red-600`}>Delete</button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -136,31 +163,29 @@ function isOverdue(iso: string | null) {
 
 export default function OpportunitiesPage() {
   const router = useRouter()
-  const storedFilters = readStoredFilters()
+  const responsibleOptions = useResponsibleOptions()
   const [opps, setOpps] = useState<OppListItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [allTags, setAllTags] = useState<TagOption[]>([])
-  const [search, setSearch] = useState(() => typeof storedFilters.search === 'string' ? storedFilters.search : '')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
-    const status = storedFilters.statusFilter
-    return status === 'open' || status === 'won' || status === 'lost' || status === 'stalled' ? status : ''
-  })
-  const [stageFilter, setStageFilter] = useState<string[]>(() => asStringArray(storedFilters.stageFilter))
-  const [ownerFilter, setOwnerFilter] = useState<string[]>(() => asStringArray(storedFilters.ownerFilter))
-  const [responsibleFilter, setResponsibleFilter] = useState<string[]>(() => asStringArray(storedFilters.responsibleFilter))
-  const [tagFilter, setTagFilter] = useState<string[]>(() => asStringArray(storedFilters.tagFilter))
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
+  const [stageFilter, setStageFilter] = useState<string[]>([])
+  const [responsibleFilter, setResponsibleFilter] = useState<string[]>([])
+  const [tagFilter, setTagFilter] = useState<string[]>([])
+  const [sort, setSort] = useState<OpportunityGridPrefs['sort']>(DEFAULT_GRID_PREFS.sort)
   const [page, setPage] = useState(1)
-  const [activeFilterId, setActiveFilterId] = useState<string | null>(() => readStoredString(ACTIVE_FILTER_STORAGE_KEY))
-
-  const [rosterUsers, setRosterUsers] = useState<{ id: string; display_name: string }[]>([])
+  const [closing, setClosing] = useState<{ opp: OppListItem; result: 'won' | 'lost' } | null>(null)
 
   useEffect(() => {
     fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
-    fetch('/api/marketing/assignment-pools/sales/users').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setRosterUsers(d) })
   }, [])
 
-
+  const { ready: prefsReady } = useGridPrefs(
+    PREFS_KEY_PREFIX, parseGridPrefs,
+    { search, status: statusFilter, stages: stageFilter, responsible: responsibleFilter, tags: tagFilter, sort } satisfies OpportunityGridPrefs,
+    (p) => { setSearch(p.search); setStatusFilter(p.status); setStageFilter(p.stages); setResponsibleFilter(p.responsible); setTagFilter(p.tags); setSort(p.sort) },
+  )
 
   const [debouncedSearch, setDebouncedSearch] = useState(search)
   useEffect(() => {
@@ -176,11 +201,12 @@ export default function OpportunitiesPage() {
     setLoading(true)
     const params = new URLSearchParams()
     if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
-    if (ownerFilter.length > 0) params.set('assigned_to', ownerFilter.join(','))
     if (responsibleFilter.length > 0) params.set('responsible', responsibleFilter.join(','))
     if (statusFilter) params.set('status', statusFilter)
     if (stageFilter.length > 0) params.set('stage', stageFilter.join(','))
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
+    params.set('sort', sort.key)
+    params.set('dir', sort.direction)
     params.set('page', String(currentPage))
     params.set('limit', String(PAGE_SIZE))
     try {
@@ -193,76 +219,76 @@ export default function OpportunitiesPage() {
       if (requestId === latestRequest.current) setLoading(false)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, statusFilter, JSON.stringify(stageFilter), JSON.stringify(ownerFilter), JSON.stringify(responsibleFilter), JSON.stringify(tagFilter)])
+  }, [debouncedSearch, statusFilter, JSON.stringify(stageFilter), JSON.stringify(responsibleFilter), JSON.stringify(tagFilter), sort.key, sort.direction])
 
-  useEffect(() => { setPage(1) }, [search, statusFilter, stageFilter, ownerFilter, responsibleFilter, tagFilter])
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(getCurrentFilterConfig()))
-    } catch {}
-  }, [search, statusFilter, stageFilter, ownerFilter, responsibleFilter, tagFilter])
+  useEffect(() => { setPage(1) }, [search, statusFilter, stageFilter, responsibleFilter, tagFilter])
 
   useEffect(() => {
-    try {
-      if (activeFilterId) window.localStorage.setItem(ACTIVE_FILTER_STORAGE_KEY, activeFilterId)
-      else window.localStorage.removeItem(ACTIVE_FILTER_STORAGE_KEY)
-    } catch {}
-  }, [activeFilterId])
-
-  useEffect(() => {
-    fetchOpps(page)
-  }, [fetchOpps, page])
+    if (prefsReady) fetchOpps(page)
+  }, [fetchOpps, page, prefsReady])
 
   const openCount = opps.filter((o) => o.status === 'open').length
   const openValue = opps
     .filter((o) => o.status === 'open' && o.value != null)
     .reduce((s, o) => s + (o.value ?? 0), 0)
 
-  const activeFilters = !!(search || statusFilter || stageFilter.length || ownerFilter.length || responsibleFilter.length || tagFilter.length)
+  const activeFilters = !!(search || statusFilter || stageFilter.length || responsibleFilter.length || tagFilter.length)
 
-  function getCurrentFilterConfig(): Record<string, unknown> {
-    return {
-      search: search || null,
-      statusFilter: statusFilter || null,
-      stageFilter: stageFilter.length ? stageFilter : null,
-      ownerFilter: ownerFilter.length ? ownerFilter : null,
-      responsibleFilter: responsibleFilter.length ? responsibleFilter : null,
-      tagFilter: tagFilter.length ? tagFilter : null,
-    }
+  const { openId, open: openDetail, close: closeDetail } = useDetailModal(() => fetchOpps(page))
+
+  // Re-opening needs no reason; clears the close reason like the detail view does.
+  async function reopenOpportunity(o: OppListItem) {
+    const res = await fetch(`/api/marketing/opportunities/${o.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'open', status_reason: null }),
+    })
+    if (!res.ok) alert((await res.json().catch(() => ({}))).error ?? 'Update failed')
+    fetchOpps(page)
   }
 
-  function handleLoadFilter(config: Record<string, unknown>) {
-    setSearch((config.search as string | null) ?? '')
-    setStatusFilter(((config.statusFilter as StatusFilter | null) ?? '') as StatusFilter)
-    const sf = config.stageFilter
-    setStageFilter(Array.isArray(sf) ? sf : sf ? [sf as string] : [])
-    const of_ = config.ownerFilter
-    setOwnerFilter(Array.isArray(of_) ? of_ : of_ ? [of_ as string] : [])
-    setResponsibleFilter(asStringArray(config.responsibleFilter))
-    const tf = config.tagFilter
-    setTagFilter(Array.isArray(tf) ? tf : tf ? [tf as string] : [])
-    setPage(1)
+  async function closeOpportunity(o: OppListItem, status: 'won' | 'lost', reason: string) {
+    setClosing(null)
+    const res = await fetch(`/api/marketing/opportunities/${o.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, status_reason: reason || null }),
+    })
+    if (!res.ok) alert((await res.json().catch(() => ({}))).error ?? 'Update failed')
+    fetchOpps(page)
+  }
+
+  async function deleteOpportunity(o: OppListItem) {
+    if (!window.confirm(`Delete "${o.name}"? Use Lost instead if the deal was real and didn't close.`)) return
+    const res = await fetch(`/api/marketing/opportunities/${o.id}`, { method: 'DELETE' })
+    if (!res.ok) alert((await res.json().catch(() => ({}))).error ?? 'Delete failed')
+    fetchOpps(page)
   }
 
   const columns: DataTableColumn<OppListItem>[] = [
     {
       key: 'name',
       header: 'Name',
-      sortValue: (o) => o.name,
+      sortValue: () => null, // sorting happens on the server
       render: (o) => <span className="font-medium text-slate-900">{o.name}</span>,
     },
     {
       key: 'customer',
       header: 'Customer',
-      sortValue: (o) => o.customer_name,
+      sortValue: () => null,
       render: (o) => <span className="text-slate-600">{o.customer_name ?? '—'}</span>,
+    },
+    {
+      key: 'contact',
+      header: 'Contact',
+      sortValue: () => null,
+      render: (o) => <span className="text-slate-600">{o.contact_name ?? '—'}</span>,
       className: 'hidden md:table-cell',
     },
     {
       key: 'value',
       header: 'Value',
-      sortValue: (o) => o.value,
+      sortValue: () => null,
       render: (o) => <span className="font-semibold text-slate-700">{fmt$(o.value)}</span>,
     },
     {
@@ -275,11 +301,15 @@ export default function OpportunitiesPage() {
     {
       key: 'status',
       header: 'Status',
-      sortValue: (o) => o.status,
+      sortValue: () => null,
       render: (o) => (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold capitalize ${opportunityStatusBadge(o.status) ?? 'bg-slate-100 text-slate-600'}`}>
-          {o.status}
-        </span>
+        <StatusMenu
+          opp={o}
+          onWon={() => setClosing({ opp: o, result: 'won' })}
+          onLost={() => setClosing({ opp: o, result: 'lost' })}
+          onReopen={() => reopenOpportunity(o)}
+          onDelete={() => deleteOpportunity(o)}
+        />
       ),
     },
     {
@@ -302,7 +332,7 @@ export default function OpportunitiesPage() {
     {
       key: 'forecast_close_date',
       header: 'Forecast Close',
-      sortValue: (o) => o.forecast_close_date ? new Date(o.forecast_close_date) : null,
+      sortValue: () => null,
       render: (o) => (
         <span className={o.forecast_close_date && isOverdue(o.forecast_close_date) && o.status === 'open' ? 'text-red-600 font-medium' : 'text-slate-500'}>
           {fmtDate(o.forecast_close_date)}
@@ -311,23 +341,15 @@ export default function OpportunitiesPage() {
       className: 'hidden xl:table-cell',
     },
     {
-      key: 'owner',
-      header: 'Owner',
-      sortValue: (o) => o.assigned_user_name,
-      render: (o) => <span className="text-slate-500">{o.assigned_user_name ?? '—'}</span>,
-      className: 'hidden xl:table-cell',
-    },
-    {
       key: 'responsible',
       header: 'Responsible',
-      sortValue: (o) => o.responsible_user_name,
-      render: (o) => <span className="text-slate-500">{o.responsible_user_name ?? '—'}</span>,
+      render: (o) => <span className="text-slate-600">{responsibleLabel(o.responsible_user_name) ?? '—'}</span>,
       className: 'hidden xl:table-cell',
     },
   ]
 
   const stageOptions: MultiSelectOption[] = STAGES.map((s) => ({ value: s, label: s }))
-  const ownerSelectOptions: MultiSelectOption[] = rosterUsers.map((u) => ({ value: u.id, label: u.display_name }))
+  const responsibleSelectOptions: MultiSelectOption[] = responsibleOptions.map((u) => ({ value: u.id, label: u.label }))
   const tagSelectOptions: MultiSelectOption[] = allTags.map((t) => ({ value: t.id, label: t.name, color: t.color }))
 
   return (
@@ -365,27 +387,7 @@ export default function OpportunitiesPage() {
 
         {/* Filters */}
         <div className="flex gap-3 mb-5 flex-wrap items-center">
-          <SavedFiltersMenu
-            pageKey={PAGE_KEY}
-            currentConfig={getCurrentFilterConfig()}
-            onLoad={handleLoadFilter}
-            activeFilterId={activeFilterId}
-            onActiveFilterIdChange={setActiveFilterId}
-            defaultActiveFilterId={activeFilterId}
-          />
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="8" strokeWidth={2} />
-              <path strokeLinecap="round" strokeWidth={2} d="M21 21l-4.35-4.35" />
-            </svg>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name or customer…"
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-purple-400"
-            />
-          </div>
+          <SearchInput value={search} onChange={setSearch} placeholder="Search name or customer…" />
           <FilterPillGroup
             options={STATUS_OPTIONS}
             value={statusFilter}
@@ -400,14 +402,7 @@ export default function OpportunitiesPage() {
             label="Filter by stage"
           />
           <MultiSelect
-            options={ownerSelectOptions}
-            value={ownerFilter}
-            onChange={setOwnerFilter}
-            placeholder="All Owners"
-            label="Filter by owner"
-          />
-          <MultiSelect
-            options={ownerSelectOptions}
+            options={responsibleSelectOptions}
             value={responsibleFilter}
             onChange={setResponsibleFilter}
             placeholder="All Responsible"
@@ -430,7 +425,9 @@ export default function OpportunitiesPage() {
           loading={loading}
           emptyMessage={activeFilters ? 'No opportunities match your filters.' : 'No opportunities yet. Create one to get started.'}
           getRowKey={(o) => o.id}
-          onRowClick={(o) => router.push(`/sales/opportunities/${o.id}`)}
+          onRowClick={(o) => openDetail(o.id)}
+          sort={sort}
+          onSortChange={(next) => setSort({ key: next.key as OpportunityGridPrefs['sort']['key'], direction: next.direction })}
           pagination={{
             page,
             total,
@@ -442,6 +439,17 @@ export default function OpportunitiesPage() {
           minWidth="900px"
         />
       </div>
+
+      <DetailModal open={!!openId} onClose={closeDetail} label="Opportunity">
+        {openId && <OpportunityDetail id={openId} onClose={closeDetail} modal />}
+      </DetailModal>
+      {closing && (
+        <CloseReasonModal
+          result={closing.result}
+          onConfirm={(reason) => closeOpportunity(closing.opp, closing.result, reason)}
+          onCancel={() => setClosing(null)}
+        />
+      )}
     </>
   )
 }

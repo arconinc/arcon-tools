@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { uploadAttachment } from '@/lib/crm/upload-attachment'
 
 export type AttachedFile = { id: string; label: string; url: string; created_at: string }
@@ -25,6 +26,8 @@ export function AttachFileModal({
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEscapeKey(close, open)
 
   if (!open) return null
 

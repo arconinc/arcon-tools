@@ -4,8 +4,15 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { DataTable, type DataTableColumn, FilterPillGroup, type FilterPillOption, MultiSelect, type MultiSelectOption } from '@/components/ui'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { DetailModal } from '@/components/ui/DetailModal'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { useGridPrefs } from '@/hooks/useGridPrefs'
+import { useDetailModal } from '@/hooks/useDetailModal'
+import { CustomerDetailView } from '@/components/crm/customer/CustomerDetailView'
+import { parseCustomerPrefs, DEFAULT_CUSTOMER_PREFS, type CustomerGridPrefs } from '@/lib/crm/customer-grid-prefs'
 
 const PAGE_SIZE = 50
+const PREFS_KEY_PREFIX = 'customerGridPrefs:'
 
 type TagOption = { id: string; name: string; color: string }
 
@@ -94,11 +101,17 @@ export default function CustomersPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusFilter>('Active')
   const [tagFilter, setTagFilter] = useState<string[]>([])
+  const [sort, setSort] = useState<CustomerGridPrefs['sort']>(DEFAULT_CUSTOMER_PREFS.sort)
   const [page, setPage] = useState(1)
-
   useEffect(() => {
     fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
   }, [])
+
+  const { ready: prefsReady } = useGridPrefs(
+    PREFS_KEY_PREFIX, parseCustomerPrefs,
+    { search, status, tags: tagFilter, sort } satisfies CustomerGridPrefs,
+    (p) => { setSearch(p.search); setStatus(p.status); setTagFilter(p.tags); setSort(p.sort) },
+  )
 
   const fetchCustomers = useCallback(async (currentPage: number) => {
     setLoading(true)
@@ -106,6 +119,8 @@ export default function CustomersPage() {
     if (search) params.set('search', search)
     if (status) params.set('status', status)
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
+    params.set('sort', sort.key)
+    params.set('dir', sort.direction)
     params.set('page', String(currentPage))
     params.set('limit', String(PAGE_SIZE))
     try {
@@ -116,7 +131,7 @@ export default function CustomersPage() {
     } finally {
       setLoading(false)
     }
-  }, [search, status, tagFilter])
+  }, [search, status, tagFilter, sort])
 
   // Reset to page 1 when filters change
   useEffect(() => {
@@ -125,9 +140,12 @@ export default function CustomersPage() {
 
   // Fetch when page or filters change (debounced)
   useEffect(() => {
+    if (!prefsReady) return
     const t = setTimeout(() => fetchCustomers(page), 300)
     return () => clearTimeout(t)
-  }, [fetchCustomers, page])
+  }, [fetchCustomers, page, prefsReady])
+
+  const { openId, open: openDetail, close: closeDetail } = useDetailModal(() => fetchCustomers(page))
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const customerColumns: DataTableColumn<CustomerListItem>[] = [
@@ -153,20 +171,20 @@ export default function CustomersPage() {
       key: 'name',
       header: 'Name',
       render: (c) => <span className="font-semibold text-slate-950">{c.name}</span>,
-      sortValue: (c) => c.name,
+      sortValue: () => null, // sorting happens on the server
       skeletonWidth: '60%',
     },
     {
       key: 'status',
       header: 'Status',
       render: (c) => statusBadge(c.client_status) ?? <span className="text-slate-400">—</span>,
-      sortValue: (c) => c.client_status ?? '',
+      sortValue: () => null,
     },
     {
       key: 'phone',
       header: 'Phone',
       render: (c) => <span className="text-slate-600">{c.phone ?? '—'}</span>,
-      sortValue: (c) => c.phone ?? '',
+      sortValue: () => null,
       className: 'hidden md:table-cell',
     },
     {
@@ -184,21 +202,19 @@ export default function CustomersPage() {
           }
         </div>
       ),
-      sortValue: (c) => c.tags.map((tag) => tag.name).join(', '),
       className: 'hidden lg:table-cell',
     },
     {
       key: 'owner',
       header: 'Owner',
       render: (c) => <span className="text-slate-600">{c.assigned_user_name ?? '—'}</span>,
-      sortValue: (c) => c.assigned_user_name ?? '',
       className: 'hidden lg:table-cell',
     },
     {
       key: 'updated',
       header: 'Updated',
       render: (c) => <span className="text-slate-500">{formatDate(c.updated_at)}</span>,
-      sortValue: (c) => new Date(c.updated_at),
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
     },
   ]
@@ -221,37 +237,23 @@ export default function CustomersPage() {
         </div>
 
         {/* Filters */}
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-3 mb-5 flex-wrap items-center">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search customers…" />
           <FilterPillGroup
             options={STATUS_OPTIONS}
             value={status}
             onChange={setStatus}
             label="Filter by status"
           />
-          <div className="flex flex-wrap items-center gap-2">
-            {allTags.length > 0 && (
-              <MultiSelect
-                options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
-                value={tagFilter}
-                onChange={setTagFilter}
-                placeholder="All Tags"
-                label="Filter by tag"
-              />
-            )}
-            <div className="relative">
-              <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" strokeWidth={2} />
-                <path strokeLinecap="round" strokeWidth={2} d="M21 21l-4.35-4.35" />
-              </svg>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search customers…"
-                className="h-[34px] min-w-[220px] rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-300"
-              />
-            </div>
-          </div>
+          {allTags.length > 0 && (
+            <MultiSelect
+              options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
+              value={tagFilter}
+              onChange={setTagFilter}
+              placeholder="All Tags"
+              label="Filter by tag"
+            />
+          )}
         </div>
 
         <DataTable
@@ -260,7 +262,9 @@ export default function CustomersPage() {
           loading={loading}
           emptyMessage={search || status || tagFilter ? 'No customers match your filters.' : 'No customers yet. Create one to get started.'}
           getRowKey={(customer) => customer.id}
-          onRowClick={(customer) => router.push(`/sales/customers/${customer.id}`)}
+          onRowClick={(customer) => openDetail(customer.id)}
+          sort={sort}
+          onSortChange={(next) => setSort({ key: next.key as CustomerGridPrefs['sort']['key'], direction: next.direction })}
           pagination={{
             page,
             total,
@@ -270,6 +274,10 @@ export default function CustomersPage() {
           }}
         />
       </div>
+
+      <DetailModal open={!!openId} onClose={closeDetail} label="Customer">
+        {openId && <CustomerDetailView id={openId} onClose={closeDetail} modal />}
+      </DetailModal>
     </>
   )
 }

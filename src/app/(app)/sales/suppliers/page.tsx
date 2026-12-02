@@ -5,8 +5,15 @@ import { useRouter } from 'next/navigation'
 import { DataTable, type DataTableColumn, FilterPillGroup, type FilterPillOption, MultiSelect, type MultiSelectOption } from '@/components/ui'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { isShowcaseTag } from '@/lib/crm/suppliers'
+import { DetailModal } from '@/components/ui/DetailModal'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { SupplierDetailView } from '@/components/crm/supplier/SupplierDetailView'
+import { useGridPrefs } from '@/hooks/useGridPrefs'
+import { useDetailModal } from '@/hooks/useDetailModal'
+import { parseSupplierPrefs, DEFAULT_SUPPLIER_PREFS, type SupplierGridPrefs, type PremierFilter } from '@/lib/crm/supplier-grid-prefs'
 
 const PAGE_SIZE = 50
+const PREFS_KEY_PREFIX = 'supplierGridPrefs:'
 
 type TagOption = { id: string; name: string; color: string }
 
@@ -22,8 +29,6 @@ type VendorListItem = {
   tags: TagOption[]
   updated_at: string
 }
-
-type PremierFilter = '' | 'premier'
 
 const PREMIER_OPTIONS: FilterPillOption<PremierFilter>[] = [
   {
@@ -57,7 +62,13 @@ export default function VendorsPage() {
   const [search, setSearch] = useState('')
   const [tagFilter, setTagFilter] = useState<string[]>([])
   const [premierFilter, setPremierFilter] = useState<PremierFilter>('')
+  const [sort, setSort] = useState<SupplierGridPrefs['sort']>(DEFAULT_SUPPLIER_PREFS.sort)
   const [page, setPage] = useState(1)
+  const { ready: prefsReady } = useGridPrefs(
+    PREFS_KEY_PREFIX, parseSupplierPrefs,
+    { search, premier: premierFilter, tags: tagFilter, sort } satisfies SupplierGridPrefs,
+    (p) => { setSearch(p.search); setPremierFilter(p.premier); setTagFilter(p.tags); setSort(p.sort) },
+  )
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [deleting, setDeleting] = useState(false)
 
@@ -71,6 +82,8 @@ export default function VendorsPage() {
     if (search) params.set('search', search)
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
     if (premierFilter === 'premier') params.set('premier', 'true')
+    params.set('sort', sort.key)
+    params.set('dir', sort.direction)
     params.set('page', String(currentPage))
     params.set('limit', String(PAGE_SIZE))
     try {
@@ -81,16 +94,19 @@ export default function VendorsPage() {
     } finally {
       setLoading(false)
     }
-  }, [search, tagFilter, premierFilter])
+  }, [search, tagFilter, premierFilter, sort])
 
   useEffect(() => { setPage(1) }, [search, tagFilter, premierFilter])
   // Never delete something that is no longer on screen.
   useEffect(() => { setSelected(new Set()) }, [search, tagFilter, premierFilter, page])
 
   useEffect(() => {
+    if (!prefsReady) return
     const t = setTimeout(() => fetchVendors(page), 300)
     return () => clearTimeout(t)
-  }, [fetchVendors, page])
+  }, [fetchVendors, page, prefsReady])
+
+  const { openId, open: openDetail, close: closeDetail } = useDetailModal(() => fetchVendors(page))
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -158,21 +174,20 @@ export default function VendorsPage() {
       key: 'name',
       header: 'Name',
       render: (v) => <span className="font-semibold text-slate-950">{v.name}</span>,
-      sortValue: (v) => v.name,
+      sortValue: () => null, // sorting happens on the server
       skeletonWidth: '55%',
     },
     {
       key: 'product_offerings',
       header: 'Product Offerings',
       render: (v) => <span className="text-slate-600">{v.product_offerings?.length ? v.product_offerings.join(', ') : '—'}</span>,
-      sortValue: (v) => v.product_offerings?.join(', ') ?? '',
       className: 'hidden md:table-cell',
     },
     {
       key: 'phone',
       header: 'Phone',
       render: (v) => <span className="text-slate-600">{v.phone ?? '—'}</span>,
-      sortValue: (v) => v.phone ?? '',
+      sortValue: () => null,
       className: 'hidden md:table-cell',
     },
     {
@@ -190,7 +205,6 @@ export default function VendorsPage() {
           }
         </div>
       ),
-      sortValue: (v) => v.tags.filter(isShowcaseTag).map((tag) => tag.name).join(', '),
       className: 'hidden lg:table-cell',
     },
     {
@@ -203,7 +217,7 @@ export default function VendorsPage() {
           </a>
         )
         : <span className="text-slate-400">—</span>,
-      sortValue: (v) => v.website ?? '',
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
     },
     {
@@ -212,7 +226,7 @@ export default function VendorsPage() {
       render: (v) => v.preferred_supplier
         ? <span className="inline-flex items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-xs font-bold text-purple-700">Preferred</span>
         : <span className="text-slate-400">—</span>,
-      sortValue: (v) => v.preferred_supplier,
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
     },
     {
@@ -221,7 +235,7 @@ export default function VendorsPage() {
       render: (v) => v.premier_group_member
         ? <span className="inline-flex items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-xs font-bold text-purple-700">Premier</span>
         : <span className="text-slate-400">—</span>,
-      sortValue: (v) => v.premier_group_member,
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
     },
   ]
@@ -262,37 +276,23 @@ export default function VendorsPage() {
           </button>
         </div>
 
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-3 mb-5 flex-wrap items-center">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search suppliers…" />
           <FilterPillGroup
             options={PREMIER_OPTIONS}
             value={premierFilter}
             onChange={setPremierFilter}
             label="Filter by tier"
           />
-          <div className="flex flex-wrap items-center gap-2">
-            {allTags.length > 0 && (
-              <MultiSelect
-                options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
-                value={tagFilter}
-                onChange={setTagFilter}
-                placeholder="All Showcases"
-                label="Filter by showcase"
-              />
-            )}
-            <div className="relative">
-              <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" strokeWidth={2} />
-                <path strokeLinecap="round" strokeWidth={2} d="M21 21l-4.35-4.35" />
-              </svg>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search suppliers…"
-                className="h-[34px] min-w-[220px] rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-300"
-              />
-            </div>
-          </div>
+          {allTags.length > 0 && (
+            <MultiSelect
+              options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
+              value={tagFilter}
+              onChange={setTagFilter}
+              placeholder="All Showcases"
+              label="Filter by showcase"
+            />
+          )}
         </div>
 
         <DataTable
@@ -301,7 +301,9 @@ export default function VendorsPage() {
           loading={loading}
           emptyMessage={search || tagFilter || premierFilter ? 'No vendors match your filters.' : 'No vendors yet. Create one to get started.'}
           getRowKey={(vendor) => vendor.id}
-          onRowClick={(vendor) => router.push(`/sales/suppliers/${vendor.id}`)}
+          onRowClick={(vendor) => openDetail(vendor.id)}
+          sort={sort}
+          onSortChange={(next) => setSort({ key: next.key as SupplierGridPrefs['sort']['key'], direction: next.direction })}
           pagination={{
             page,
             total,
@@ -311,6 +313,10 @@ export default function VendorsPage() {
           }}
         />
       </div>
+
+      <DetailModal open={!!openId} onClose={closeDetail} label="Supplier">
+        {openId && <SupplierDetailView id={openId} onClose={closeDetail} modal />}
+      </DetailModal>
     </>
   )
 }

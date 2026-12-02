@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { Store } from '@/types'
 import { ConfirmButton } from '@/components/ui/ConfirmButton'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -10,6 +11,7 @@ export default function AdminStoresPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
+  useEscapeKey(() => setShowForm(false), showForm)
   const [editingStore, setEditingStore] = useState<Store | null>(null)
   const [formStoreId, setFormStoreId] = useState('')
   const [formStoreName, setFormStoreName] = useState('')

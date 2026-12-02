@@ -1,0 +1,743 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import TagPicker from '@/components/crm/TagPicker'
+import EntitySearchPicker from '@/components/crm/EntitySearchPicker'
+import { CreateTaskModal } from '@/components/crm/CreateTaskModal'
+import { CompletedTasks, type CompletedTask } from '@/components/crm/CompletedTasks'
+import { CrmDetailActions } from '@/components/crm/CrmDetailActions'
+import { CallLogCard } from '@/components/crm/CallLogCard'
+import { TaskCreatedToast } from '@/components/crm/TaskCreatedToast'
+import { opportunityStatusBadge, taskStatusBadge } from '@/lib/badges'
+import { Field, FieldInput } from '@/components/ui'
+import { formatDate, formatDateTime } from '@/lib/format'
+import { CloseReasonModal } from '@/components/crm/opportunity/CloseReasonModal'
+import { PipelineBar, STAGES } from '@/components/crm/opportunity/PipelineBar'
+import { OPPORTUNITY_CATEGORIES as CATEGORIES } from '@/components/crm/opportunity/NewOpportunityForm'
+import { useResponsibleOptions } from '@/hooks/useResponsibleOptions'
+import { responsibleLabel } from '@/lib/crm/responsible-options'
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type TagOption = { id: string; name: string; color: string }
+
+type OppStatus = 'open' | 'won' | 'lost' | 'stalled'
+type PipelineStage = 'Send Quote' | 'Follow Up on Quote' | 'Quote Accepted' | 'Send Thank You Email'
+type OppCategory = 'Apparel' | 'Packaging Product' | 'Print Product' | 'Promotional Product' | 'Signage' | 'Store/Ecommerce Build'
+
+type OppDetail = {
+  id: string
+  name: string
+  customer_id: string
+  contact_id: string | null
+  responsible_user_id: string | null
+  pipeline_stage: PipelineStage | null
+  value: number | null
+  probability: number | null
+  status: OppStatus
+  status_reason: string | null
+  category: OppCategory | null
+  forecast_close_date: string | null
+  description: string | null
+  closed_at: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+  customer: { id: string; name: string } | null
+  responsible_user: { id: string; display_name: string; email: string } | null
+  customer_contacts: CustomerContact[]
+  tasks: {
+    id: string; title: string; status: string; priority: string
+    due_date: string | null; category: string | null
+    assigned_to: string | null; assigned_to_name: string | null
+  }[]
+  completed_tasks?: CompletedTask[]
+  completed_tasks_total?: number
+  stage_history: {
+    id: string
+    pipeline_stage: string | null
+    status: string | null
+    value: number | null
+    probability: number | null
+    forecast_close_date: string | null
+    changed_by: string
+    changed_by_name: string | null
+    changed_at: string
+  }[]
+  files: { id: string; label: string; url: string; created_at: string }[]
+  tags: TagOption[]
+}
+
+type CustomerContact = { id: string; first_name: string; last_name: string; title: string | null; email: string | null; phone: string | null }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmt$(val: number | null) {
+  if (val == null) return '—'
+  return '$' + val.toLocaleString('en-US', { minimumFractionDigits: 0 })
+}
+
+function contactName(c: { first_name: string; last_name: string }) {
+  return [c.first_name, c.last_name].filter(Boolean).join(' ')
+}
+
+// ── Main Component ────────────────────────────────────────────────────────────
+
+export function OpportunityDetail({ id, onClose, modal = false }: { id: string; onClose: () => void; modal?: boolean }) {
+  const router = useRouter()
+
+  const [opp, setOpp] = useState<OppDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const responsibleOptions = useResponsibleOptions()
+  const [editCustomerName, setEditCustomerName] = useState<string | null>(null)
+  const [editContacts, setEditContacts] = useState<CustomerContact[]>([])
+  const [activeTab, setActiveTab] = useState<'details' | 'related' | 'activity'>('details')
+  const [editing, setEditing] = useState(false)
+  const [editForm, setEditForm] = useState<Partial<OppDetail>>({})
+  const [createTaskOpen, setCreateTaskOpen] = useState(false)
+  const [taskCreatedToastOpen, setTaskCreatedToastOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [stageSaving, setStageSaving] = useState(false)
+  const [closeModal, setCloseModal] = useState<'won' | 'lost' | null>(null)
+
+  // Tags
+  const [tagIds, setTagIds] = useState<string[]>([])
+  const [tagSavingInline, setTagSavingInline] = useState(false)
+
+  useEffect(() => {
+    if (opp?.tags) setTagIds(opp.tags.map((t) => t.id))
+  }, [opp?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleTagsChange(newIds: string[]) {
+    if (!opp) return
+    setTagIds(newIds)
+    setTagSavingInline(true)
+    try {
+      await fetch(`/api/marketing/opportunities/${opp.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag_ids: newIds }),
+      })
+    } finally {
+      setTagSavingInline(false)
+    }
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    fetch(`/api/marketing/opportunities/${id}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.error) { setError(data.error); return }
+        setOpp(data)
+      })
+      .catch(() => setError('Failed to load opportunity'))
+      .finally(() => setLoading(false))
+  }, [id])
+
+  // Contacts for the customer chosen in the edit form
+  const editCustomerId = editing ? (editForm.customer_id as string | undefined) : undefined
+  useEffect(() => {
+    if (!editCustomerId) { setEditContacts([]); return }
+    let active = true
+    fetch(`/api/marketing/contacts?customer_id=${encodeURIComponent(editCustomerId)}&limit=200`)
+      .then((r) => r.json())
+      .then((data) => { if (active) setEditContacts(Array.isArray(data.contacts) ? data.contacts : []) })
+      .catch(() => { if (active) setEditContacts([]) })
+    return () => { active = false }
+  }, [editCustomerId])
+
+  function startEdit() {
+    if (!opp) return
+    setEditForm({ ...opp })
+    setEditCustomerName(opp.customer?.name ?? null)
+    setEditError(null)
+    setEditing(true)
+  }
+
+  function cancelEdit() {
+    setEditing(false)
+    setEditForm({})
+    setEditError(null)
+  }
+
+  function handleEditChange(field: string, value: string) {
+    setEditError(null)
+    setEditForm((prev) => ({ ...prev, [field]: value === '' ? null : value }))
+  }
+
+  async function saveEdit() {
+    if (!opp) return
+    setSaving(true)
+    setEditError(null)
+    try {
+      const payload = { ...editForm }
+      // Convert numeric strings to numbers
+      if (typeof payload.value === 'string') payload.value = payload.value ? Number(payload.value) : null as any
+      if (typeof payload.probability === 'string') payload.probability = payload.probability ? Number(payload.probability) : null as any
+      const res = await fetch(`/api/marketing/opportunities/${opp.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) { setEditError(data.error ?? 'Save failed'); return }
+      const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
+      if (!full.error) setOpp(full)
+      setEditing(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleStageClick(stage: PipelineStage) {
+    if (!opp || stageSaving) return
+    setStageSaving(true)
+    try {
+      const res = await fetch(`/api/marketing/opportunities/${opp.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pipeline_stage: stage }),
+      })
+      const data = await res.json()
+      if (!res.ok) { alert(data.error ?? 'Update failed'); return }
+      // Refresh full detail to get new history
+      const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
+      if (!full.error) setOpp(full)
+    } finally {
+      setStageSaving(false)
+    }
+  }
+
+  function handleClose(result: 'won' | 'lost') {
+    if (!opp || stageSaving) return
+    // Re-opening: no reason needed
+    if (opp.status === 'won' || opp.status === 'lost') {
+      handleCloseConfirm('open', '')
+      return
+    }
+    setCloseModal(result)
+  }
+
+  async function handleCloseConfirm(newStatus: string, reason: string) {
+    if (!opp) return
+    setCloseModal(null)
+    setStageSaving(true)
+    try {
+      const res = await fetch(`/api/marketing/opportunities/${opp.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus, status_reason: reason || null }),
+      })
+      const data = await res.json()
+      if (!res.ok) { alert(data.error ?? 'Update failed'); return }
+      const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
+      if (!full.error) setOpp(full)
+    } finally {
+      setStageSaving(false)
+    }
+  }
+
+  // ── Loading / error ─────────────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <div className="px-6 py-5 animate-pulse space-y-3">
+        <div className="h-5 bg-slate-100 rounded w-32" />
+        <div className="h-20 bg-slate-100 rounded-2xl" />
+        <div className="h-32 bg-slate-100 rounded-2xl" />
+        <div className="h-64 bg-slate-100 rounded-2xl" />
+      </div>
+    )
+  }
+
+  if (error || !opp) {
+    return (
+      <div className="px-6 py-5">
+        <button onClick={onClose} className="text-sm text-slate-500 hover:text-slate-700">← Opportunities</button>
+        <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          {error ?? 'Opportunity not found'}
+        </div>
+      </div>
+    )
+  }
+
+  const isClosed = opp.status === 'won' || opp.status === 'lost'
+  const linkedContact = opp.customer_contacts.find((c) => c.id === opp.contact_id) ?? null
+  const ef = editForm as Partial<OppDetail>
+
+  return (
+    <div className="px-6 py-5">
+      {/* Back */}
+      <button onClick={onClose} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 mb-3">
+        {modal ? (
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        ) : (
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        )}
+        {modal ? 'Close' : 'Opportunities'}
+      </button>
+
+      {/* Header card */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold text-slate-900 truncate">{opp.name}</h1>
+            <div className="flex items-center gap-3 mt-2 flex-wrap">
+              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${opportunityStatusBadge(opp.status)}`}>
+                {opp.status}
+              </span>
+              {opp.customer && (
+                <Link href={`/sales/customers/${opp.customer.id}`} className="text-sm text-purple-700 hover:underline font-medium">
+                  {opp.customer.name}
+                </Link>
+              )}
+              {opp.value != null && (
+                <span className="text-sm font-bold text-slate-800">{fmt$(opp.value)}</span>
+              )}
+              {opp.probability != null && (
+                <span className="text-sm text-slate-500">{opp.probability}% probability</span>
+              )}
+              {linkedContact && (
+                <span className="text-sm text-slate-500">
+                  Contact: <span className="font-medium text-slate-700">{contactName(linkedContact)}</span>
+                </span>
+              )}
+              {opp.responsible_user && (
+                <span className="text-sm text-slate-500">
+                  Responsible: <span className="font-medium text-slate-700">{responsibleLabel(opp.responsible_user.display_name)}</span>
+                </span>
+              )}
+            </div>
+            {opp.forecast_close_date && (
+              <div className="mt-2 text-sm text-slate-500">
+                Forecast close: <span className={isClosed ? 'text-slate-700' : new Date(opp.forecast_close_date) < new Date() ? 'text-red-600 font-medium' : 'text-slate-700'}>
+                  {formatDate(opp.forecast_close_date)}
+                </span>
+                {opp.closed_at && <span className="ml-3 text-slate-400">Closed: {formatDate(opp.closed_at)}</span>}
+              </div>
+            )}
+          </div>
+          <CrmDetailActions onCreateTask={() => setCreateTaskOpen(true)} />
+        </div>
+      </div>
+
+      {/* Pipeline bar */}
+      <PipelineBar
+        currentStage={opp.pipeline_stage}
+        status={opp.status}
+        onStageClick={handleStageClick}
+        onClose={handleClose}
+        disabled={stageSaving}
+        onWonAnimationComplete={onClose}
+        oppName={opp.name}
+      />
+
+      {/* Tabs */}
+      <div className="flex border-b border-slate-200 mb-3">
+        {(['details', 'related', 'activity'] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-4 py-2 text-sm capitalize transition-colors border-b-2 -mb-px ${
+              activeTab === tab ? 'font-bold text-purple-700 border-purple-700' : 'font-medium text-slate-500 border-transparent hover:text-slate-700'
+            }`}
+          >
+            {tab}
+            {tab === 'related' && (opp.tasks.length + opp.files.length + opp.stage_history.length + opp.customer_contacts.length) > 0 && (
+              <span className="ml-1.5 text-xs opacity-70">
+                {opp.tasks.length + opp.files.length + opp.stage_history.length + opp.customer_contacts.length}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Details Tab ── */}
+      {activeTab === 'details' && (
+        <div className="grid grid-cols-3 gap-4 items-start">
+          {/* Main column */}
+          <div className="col-span-2 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
+            <h2 className="text-sm font-semibold text-slate-700">Opportunity Details</h2>
+            {!editing ? (
+              <button onClick={startEdit}
+                className="px-3 py-1 text-xs font-semibold border border-slate-300 text-slate-600 rounded-lg hover:bg-white transition-colors">
+                Edit
+              </button>
+            ) : (
+              <div className="flex gap-2">
+                <button onClick={saveEdit} disabled={saving}
+                  className="px-3 py-1 text-xs font-semibold bg-purple-700 text-white rounded-lg hover:bg-purple-800 disabled:opacity-60 transition-colors">
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+                <button onClick={cancelEdit}
+                  className="px-3 py-1 text-xs font-semibold border border-slate-300 text-slate-600 rounded-lg hover:bg-white transition-colors">
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+
+          {editError && (
+            <div className="mx-5 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{editError}</div>
+          )}
+
+          <div className="px-5 py-4 grid grid-cols-2 gap-4">
+            {editing ? (
+              <>
+                <FieldInput label="Name" name="name" value={(ef.name as string) ?? ''} onChange={handleEditChange} />
+                <EntitySearchPicker
+                  label="Customer"
+                  apiPath="/api/marketing/customers"
+                  resultsKey="customers"
+                  value={(ef.customer_id as string) || null}
+                  displayName={editCustomerName}
+                  onSelect={(cid, cname) => {
+                    setEditCustomerName(cname)
+                    setEditForm((prev) => ({ ...prev, customer_id: cid ?? '', contact_id: null }))
+                  }}
+                  required
+                  placeholder="Search customers…"
+                />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Contact</label>
+                  <select value={(ef.contact_id as string) ?? ''} disabled={!ef.customer_id}
+                    onChange={(e) => handleEditChange('contact_id', e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white disabled:bg-slate-50 disabled:text-slate-400">
+                    <option value="">{ef.customer_id ? '— None —' : 'Select a customer first'}</option>
+                    {editContacts.map((c) => <option key={c.id} value={c.id}>{contactName(c)}{c.title ? ` (${c.title})` : ''}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Pipeline Stage</label>
+                  <select value={(ef.pipeline_stage as string) ?? ''}
+                    onChange={(e) => handleEditChange('pipeline_stage', e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                    <option value="">— Select —</option>
+                    {STAGES.map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Category</label>
+                  <select value={(ef.category as string) ?? ''}
+                    onChange={(e) => handleEditChange('category', e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                    <option value="">— Select —</option>
+                    {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </div>
+                <FieldInput label="Value ($)" name="value" value={String(ef.value ?? '')} onChange={handleEditChange} type="number" />
+                <FieldInput label="Probability (%)" name="probability" value={String(ef.probability ?? '')} onChange={handleEditChange} type="number" />
+                <FieldInput label="Forecast Close Date" name="forecast_close_date" value={(ef.forecast_close_date as string)?.slice(0, 10) ?? ''} onChange={handleEditChange} type="date" />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Status</label>
+                  <select value={(ef.status as string) ?? 'open'}
+                    onChange={(e) => handleEditChange('status', e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                    <option value="open">Open</option>
+                    <option value="won">Won</option>
+                    <option value="lost">Lost</option>
+                    <option value="stalled">Stalled</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <FieldInput label="Status Reason" name="status_reason" value={(ef.status_reason as string) ?? ''} onChange={handleEditChange} />
+                </div>
+                <div className="col-span-2">
+                  <FieldInput label="Description" name="description" value={(ef.description as string) ?? ''} onChange={handleEditChange} textarea />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">User Responsible</label>
+                  <select value={(ef.responsible_user_id as string) ?? ''}
+                    onChange={(e) => handleEditChange('responsible_user_id', e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
+                    <option value="">— Unassigned —</option>
+                    {responsibleOptions.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <>
+                <Field label="Customer" value={opp.customer?.name ?? opp.customer_id} />
+                <Field label="Category" value={opp.category} />
+                <Field label="Pipeline Stage" value={opp.pipeline_stage} />
+                <Field label="Status" value={opp.status} />
+                <Field label="Value" value={opp.value != null ? fmt$(opp.value) : null} />
+                <Field label="Probability" value={opp.probability != null ? `${opp.probability}%` : null} />
+                <Field label="Forecast Close" value={formatDate(opp.forecast_close_date)} />
+                <Field label="Closed At" value={opp.closed_at ? formatDateTime(opp.closed_at) : null} />
+                {opp.status_reason && (
+                  <div className="col-span-2">
+                    <Field label="Status Reason" value={opp.status_reason} />
+                  </div>
+                )}
+                {opp.description && (
+                  <div className="col-span-2">
+                    <Field label="Description" value={opp.description} />
+                  </div>
+                )}
+                <Field label="Contact" value={linkedContact ? contactName(linkedContact) : null} />
+                <Field label="User Responsible" value={responsibleLabel(opp.responsible_user?.display_name)} />
+              </>
+            )}
+          </div>
+
+          <div className="border-t border-slate-100 px-5 py-3 bg-slate-50 flex gap-6 text-xs text-slate-400">
+            <span>Created {formatDate(opp.created_at)}</span>
+            <span>Updated {formatDate(opp.updated_at)}</span>
+          </div>
+        </div>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-3">
+            <CallLogCard entityType="opportunity" entityId={opp.id} contactCustomerId={opp.customer_id} />
+
+            {/* Tags card */}
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50">
+                <div className="flex items-center gap-2">
+                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                  </svg>
+                  <h2 className="text-sm font-semibold text-slate-700">Tags</h2>
+                </div>
+                {tagSavingInline && <span className="text-xs text-slate-400">Saving…</span>}
+              </div>
+              <div className="p-3">
+                <TagPicker value={tagIds} onChange={handleTagsChange} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Related Tab ── */}
+      {activeTab === 'related' && (
+        <div className="grid gap-4 md:grid-cols-3 items-start">
+          {/* Contacts at the customer; the one on this opportunity is first and highlighted */}
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h2 className="text-sm font-semibold text-slate-700">Contacts ({opp.customer_contacts.length})</h2>
+            </div>
+            {opp.customer_contacts.length === 0 ? (
+              <div className="px-5 py-6 text-sm text-slate-400 text-center">No contacts at this customer.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {[...opp.customer_contacts].sort((a, b) => Number(b.id === opp.contact_id) - Number(a.id === opp.contact_id)).map((c) => {
+                  const linked = c.id === opp.contact_id
+                  return (
+                    <Link key={c.id} href={`/sales/contacts?open=${c.id}`}
+                      className={`block px-5 py-3 transition-colors ${linked ? 'bg-purple-50 border-l-4 border-purple-700 hover:bg-purple-100' : 'hover:bg-slate-50'}`}>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-sm truncate ${linked ? 'font-bold text-purple-900' : 'font-medium text-slate-800'}`}>{contactName(c)}</span>
+                        {linked && <span className="px-1.5 py-0.5 rounded bg-purple-700 text-white text-[10px] font-semibold uppercase tracking-wide">On this opportunity</span>}
+                      </div>
+                      {(c.title || c.email) && <div className="text-xs text-slate-400 truncate">{[c.title, c.email].filter(Boolean).join(' · ')}</div>}
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Stage History */}
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h2 className="text-sm font-semibold text-slate-700">Stage History ({opp.stage_history.length})</h2>
+            </div>
+            {opp.stage_history.length === 0 ? (
+              <div className="px-5 py-6 text-sm text-slate-400 text-center">No stage changes recorded yet.</div>
+            ) : (
+              <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 border-b border-slate-100">
+                  <tr>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 uppercase tracking-wide">Stage</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 uppercase tracking-wide hidden md:table-cell">Status</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 uppercase tracking-wide hidden lg:table-cell">Value</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 uppercase tracking-wide">Changed By</th>
+                    <th className="text-left px-5 py-2.5 font-semibold text-slate-500 uppercase tracking-wide">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {opp.stage_history.map((h) => (
+                    <tr key={h.id}>
+                      <td className="px-5 py-3 text-slate-700">
+                        {h.pipeline_stage ? (
+                          <span className="bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-medium">{h.pipeline_stage}</span>
+                        ) : <span className="text-slate-300">—</span>}
+                      </td>
+                      <td className="px-5 py-3 capitalize hidden md:table-cell">
+                        {h.status && (
+                          <span className={`inline-flex px-2 py-0.5 rounded font-semibold capitalize ${opportunityStatusBadge(h.status)}`}>
+                            {h.status}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-slate-600 hidden lg:table-cell">{fmt$(h.value)}</td>
+                      <td className="px-5 py-3 text-slate-600">{h.changed_by_name ?? '—'}</td>
+                      <td className="px-5 py-3 text-slate-400">{formatDateTime(h.changed_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            )}
+          </div>
+
+          {/* Tasks */}
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h2 className="text-sm font-semibold text-slate-700">Open Tasks ({opp.tasks.length})</h2>
+              <button onClick={() => setCreateTaskOpen(true)}
+                className="text-xs font-semibold text-purple-700 hover:text-purple-900">
+                + Add Task
+              </button>
+            </div>
+            {opp.tasks.length === 0 ? (
+              <div className="px-5 py-6 text-sm text-slate-400 text-center">No open tasks linked to this opportunity.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {opp.tasks.map((t) => (
+                  <div key={t.id} onClick={() => router.push(`/tasks/${t.id}`)}
+                    className="flex items-center gap-2 flex-wrap px-5 py-3 hover:bg-slate-50 cursor-pointer transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-800 truncate">{t.title}</div>
+                      {t.category && <div className="text-xs text-slate-400">{t.category}</div>}
+                    </div>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium whitespace-nowrap">
+                      {t.assigned_to_name ?? 'Unassigned'}
+                    </span>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${taskStatusBadge(t.status)}`}>
+                      {t.status.replace(/_/g, ' ')}
+                    </span>
+                    {t.due_date && (
+                      <span className={`text-xs whitespace-nowrap ${new Date(t.due_date) < new Date() ? 'text-red-500 font-medium' : 'text-slate-400'}`}>
+                        {formatDate(t.due_date)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <CompletedTasks
+              tasks={opp.completed_tasks ?? []}
+              total={opp.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?opportunity_id=${opp.id}`}
+            />
+          </div>
+
+          {/* Files */}
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h2 className="text-sm font-semibold text-slate-700">Files ({opp.files.length})</h2>
+            </div>
+            {opp.files.length === 0 ? (
+              <div className="px-5 py-6 text-sm text-slate-400 text-center">No files attached.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {opp.files.map((f) => (
+                  <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
+                    <svg className="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                    <span className="text-sm text-purple-700 hover:underline">{f.label}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Close Reason Modal ── */}
+      {closeModal && (
+        <CloseReasonModal
+          result={closeModal}
+          onConfirm={(reason) => handleCloseConfirm(closeModal, reason)}
+          onCancel={() => setCloseModal(null)}
+        />
+      )}
+
+      {/* ── Activity Tab ── */}
+      {activeTab === 'activity' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6">
+            <h2 className="text-sm font-semibold text-slate-700 mb-4">All Tasks</h2>
+            {opp.tasks.length === 0 && !opp.completed_tasks_total ? (
+              <div className="text-center text-sm text-slate-400 py-4">
+                No tasks linked to this opportunity.{' '}
+                <button onClick={() => setCreateTaskOpen(true)}
+                  className="text-purple-700 hover:underline">
+                  Create one →
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {opp.tasks.map((t) => (
+                  <div key={t.id} onClick={() => router.push(`/tasks/${t.id}`)}
+                    className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 hover:border-purple-200 hover:bg-purple-50 cursor-pointer transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-800">{t.title}</div>
+                    </div>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${taskStatusBadge(t.status)}`}>
+                      {t.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <CompletedTasks
+              tasks={opp.completed_tasks ?? []}
+              total={opp.completed_tasks_total ?? 0}
+              boardHref={`/sales/tasks?opportunity_id=${opp.id}`}
+            />
+          </div>
+        </div>
+      )}
+      <CreateTaskModal
+        open={createTaskOpen}
+        onClose={() => setCreateTaskOpen(false)}
+        linkedEntity={{ type: 'opportunity', id: opp.id, name: opp.name }}
+        onCreated={(task) => {
+          setOpp((current) => current
+            ? {
+                ...current,
+                tasks: [
+                  ...current.tasks,
+                  {
+                    id: task.id,
+                    title: task.title,
+                    status: task.status,
+                    priority: task.priority,
+                    due_date: task.due_date,
+                    category: task.category,
+                    assigned_to: task.assigned_to,
+                    assigned_to_name: task.assigned_user?.display_name ?? null,
+                  },
+                ],
+              }
+            : current)
+          setTaskCreatedToastOpen(true)
+        }}
+      />
+      <TaskCreatedToast
+        show={taskCreatedToastOpen}
+        onClose={() => setTaskCreatedToastOpen(false)}
+      />
+    </div>
+  )
+}

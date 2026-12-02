@@ -17,7 +17,7 @@ vi.mock('@/lib/crm/tags', () => ({ setEntityTags: vi.fn() }))
 vi.mock('@/lib/crm/task-enrich', () => ({ withAssigneeNames: vi.fn() }))
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
-const { PATCH } = await import('./route')
+const { PATCH, DELETE } = await import('./route')
 const patch = (status: string) =>
   PATCH(
     new NextRequest('http://x/api/marketing/opportunities/o1', { method: 'PATCH', body: JSON.stringify({ status }) }),
@@ -49,5 +49,13 @@ describe('PATCH /api/marketing/opportunities/[id] task completion', () => {
     current = { status: 'won' }
     await patch('open')
     expect(completeTasks).not.toHaveBeenCalled()
+  })
+})
+
+describe('DELETE /api/marketing/opportunities/[id]', () => {
+  it('lets a non-admin soft-delete', async () => {
+    current = [{ id: 'o1' }] as any
+    const res = await DELETE(new NextRequest('http://x/api/marketing/opportunities/o1', { method: 'DELETE' }), { params: Promise.resolve({ id: 'o1' }) })
+    expect(res.status).toBe(200)
   })
 })

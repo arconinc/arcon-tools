@@ -1,0 +1,14 @@
+import { describe, it, expect } from 'vitest'
+import { parseCustomerPrefs, parseCustomerSort, DEFAULT_CUSTOMER_PREFS } from './customer-grid-prefs'
+
+describe('customer grid prefs', () => {
+  it('defaults to Active, name A-Z', () => {
+    expect(parseCustomerPrefs(null)).toEqual(DEFAULT_CUSTOMER_PREFS)
+    expect(parseCustomerSort('bogus', 'desc')).toMatchObject({ column: 'name', dir: 'desc' })
+  })
+  it('keeps a saved All status and sort', () => {
+    const saved = { search: 'x', status: '', tags: ['t'], sort: { key: 'updated', direction: 'desc' } }
+    expect(parseCustomerPrefs(JSON.stringify(saved))).toEqual(saved)
+    expect(parseCustomerSort('updated', 'desc')).toMatchObject({ column: 'updated_at', dir: 'desc' })
+  })
+})

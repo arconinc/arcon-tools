@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export function CloseReasonModal({
   result,
@@ -13,6 +13,16 @@ export function CloseReasonModal({
 }) {
   const [reason, setReason] = useState('')
   const isWon = result === 'won'
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.preventDefault() // tells a modal underneath (opportunity detail) that Esc is already handled
+      onCancel()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onCancel])
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">

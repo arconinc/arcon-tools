@@ -5,8 +5,15 @@ import { useRouter } from 'next/navigation'
 import { DataTable, type DataTableColumn, MultiSelect, type MultiSelectOption } from '@/components/ui'
 import { FilterPillGroup, type FilterPillOption } from '@/components/ui/FilterPill'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { DetailModal } from '@/components/ui/DetailModal'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { ContactDetailView } from '@/components/crm/contact/ContactDetailView'
+import { useGridPrefs } from '@/hooks/useGridPrefs'
+import { useDetailModal } from '@/hooks/useDetailModal'
+import { parseContactPrefs, DEFAULT_CONTACT_PREFS, type ContactGridPrefs, type ContactType } from '@/lib/crm/contact-grid-prefs'
 
 const PAGE_SIZE = 50
+const PREFS_KEY_PREFIX = 'contactGridPrefs:'
 
 type TagOption = { id: string; name: string; color: string }
 
@@ -34,7 +41,7 @@ const TYPE_BADGE: Record<string, string> = {
   Other: 'bg-slate-100 text-slate-700',
 }
 
-type TypeFilter = '' | 'Customer' | 'Vendor' | 'Prospect' | 'Partner' | 'Other'
+type TypeFilter = ContactType
 
 const TYPE_OPTIONS: FilterPillOption<TypeFilter>[] = [
   { value: '', label: 'All Types' },
@@ -58,7 +65,13 @@ export default function ContactsPage() {
   const [search, setSearch] = useState('')
   const [type, setType] = useState<TypeFilter>('')
   const [tagFilter, setTagFilter] = useState<string[]>([])
+  const [sort, setSort] = useState<ContactGridPrefs['sort']>(DEFAULT_CONTACT_PREFS.sort)
   const [page, setPage] = useState(1)
+  const { ready: prefsReady } = useGridPrefs(
+    PREFS_KEY_PREFIX, parseContactPrefs,
+    { search, type, tags: tagFilter, sort } satisfies ContactGridPrefs,
+    (p) => { setSearch(p.search); setType(p.type); setTagFilter(p.tags); setSort(p.sort) },
+  )
 
   useEffect(() => {
     fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
@@ -70,6 +83,8 @@ export default function ContactsPage() {
     if (search) params.set('search', search)
     if (type) params.set('type', type)
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
+    params.set('sort', sort.key)
+    params.set('dir', sort.direction)
     params.set('page', String(currentPage))
     params.set('limit', String(PAGE_SIZE))
     try {
@@ -80,20 +95,23 @@ export default function ContactsPage() {
     } finally {
       setLoading(false)
     }
-  }, [search, type, tagFilter])
+  }, [search, type, tagFilter, sort])
 
   useEffect(() => { setPage(1) }, [search, type, tagFilter])
 
   useEffect(() => {
+    if (!prefsReady) return
     const t = setTimeout(() => fetchContacts(page), 300)
     return () => clearTimeout(t)
-  }, [fetchContacts, page])
+  }, [fetchContacts, page, prefsReady])
+
+  const { openId, open: openDetail, close: closeDetail } = useDetailModal(() => fetchContacts(page))
 
   const columns = useMemo<DataTableColumn<ContactListItem>[]>(() => [
     {
       key: 'name',
       header: 'Name',
-      sortValue: (c) => c.last_name + c.first_name,
+      sortValue: () => null, // sorting happens on the server
       render: (c) => (
         <div>
           <div className="font-medium text-slate-900">{c.first_name} {c.last_name}</div>
@@ -104,7 +122,7 @@ export default function ContactsPage() {
     {
       key: 'type',
       header: 'Type',
-      sortValue: (c) => c.type_of_contact,
+      sortValue: () => null,
       className: 'hidden md:table-cell',
       render: (c) => (
         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${TYPE_BADGE[c.type_of_contact] ?? TYPE_BADGE.Other}`}>
@@ -115,7 +133,6 @@ export default function ContactsPage() {
     {
       key: 'org',
       header: 'Organization',
-      sortValue: (c) => c.customer_name ?? c.vendor_name ?? '',
       className: 'hidden md:table-cell',
       render: (c) => (
         <span className="text-slate-600">{c.customer_name ?? c.vendor_name ?? <span className="text-slate-400">—</span>}</span>
@@ -141,7 +158,7 @@ export default function ContactsPage() {
     {
       key: 'email',
       header: 'Email',
-      sortValue: (c) => c.email ?? '',
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
       render: (c) => <span className="text-slate-600">{c.email ?? <span className="text-slate-400">—</span>}</span>,
     },
@@ -174,31 +191,24 @@ export default function ContactsPage() {
           </button>
         </div>
 
-        <div className="flex flex-col gap-4 mb-5">
-          <div className="flex gap-3 flex-wrap">
-            <div className="relative flex-1 max-w-sm">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="8" strokeWidth={2} />
-                <path strokeLinecap="round" strokeWidth={2} d="M21 21l-4.35-4.35" />
-              </svg>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name or email…"
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-purple-400"
-              />
-            </div>
-            {allTags.length > 0 && (
-              <MultiSelect
-                options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
-                value={tagFilter}
-                onChange={setTagFilter}
-                placeholder="All Tags"
-                label="Filter by tag"
-              />
-            )}
-            <a
+        <div className="flex gap-3 mb-5 flex-wrap items-center">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search by name or email…" />
+          <FilterPillGroup
+            options={TYPE_OPTIONS}
+            value={type}
+            onChange={setType}
+            label="Filter by type"
+          />
+          {allTags.length > 0 && (
+            <MultiSelect
+              options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
+              value={tagFilter}
+              onChange={setTagFilter}
+              placeholder="All Tags"
+              label="Filter by tag"
+            />
+          )}
+          <a
               href={tagFilter.length === 1 ? `/api/marketing/contacts/export?tag_id=${tagFilter[0]}` : undefined}
               aria-disabled={tagFilter.length !== 1}
               title={tagFilter.length === 1 ? 'Download CSV of all contacts with this tag' : 'Select exactly one tag to export'}
@@ -207,14 +217,7 @@ export default function ContactsPage() {
               }`}
             >
               Export CSV
-            </a>
-          </div>
-          <FilterPillGroup
-            options={TYPE_OPTIONS}
-            value={type}
-            onChange={setType}
-            label="Filter by type"
-          />
+          </a>
         </div>
 
         <DataTable
@@ -223,7 +226,9 @@ export default function ContactsPage() {
           loading={loading}
           emptyMessage={emptyMessage}
           getRowKey={(c) => c.id}
-          onRowClick={(c) => router.push(`/sales/contacts/${c.id}`)}
+          onRowClick={(c) => openDetail(c.id)}
+          sort={sort}
+          onSortChange={(next) => setSort({ key: next.key as ContactGridPrefs['sort']['key'], direction: next.direction })}
           pagination={{
             page,
             total,
@@ -233,6 +238,10 @@ export default function ContactsPage() {
           }}
         />
       </div>
+
+      <DetailModal open={!!openId} onClose={closeDetail} label="Contact">
+        {openId && <ContactDetailView id={openId} onClose={closeDetail} modal />}
+      </DetailModal>
     </>
   )
 }

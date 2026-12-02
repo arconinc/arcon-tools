@@ -6,6 +6,7 @@ import { supplierAddedToAturian } from '@/lib/notifications/registry'
 import { resolveAturianAssignee } from '@/lib/crm/aturian-assignees'
 import { getTeamIdByKey } from '@/lib/team-assignment'
 import { applyVendorFilters } from '@/lib/crm/suppliers'
+import { parseSupplierSort } from '@/lib/crm/supplier-grid-prefs'
 
 // GET /api/marketing/vendors?search=&tag_id=&page=1&limit=50
 export async function GET(req: NextRequest) {
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
   const productLine = searchParams.get('product_line')?.trim()
   const offering = searchParams.get('offering')?.trim()
   const premier = searchParams.get('premier') === 'true'
+  const sort = parseSupplierSort(searchParams.get('sort'), searchParams.get('dir'))
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -46,7 +48,8 @@ export async function GET(req: NextRequest) {
       adminClient
         .from('crm_vendors')
         .select('id, name, phone, website, product_line, specialty, premier_group_member, preferred_supplier, product_offerings, logo_url, created_at, updated_at')
-        .order('name')
+        .order(sort.column, { ascending: sort.dir === 'asc', nullsFirst: false })
+        .order('name') // stable tiebreak
     ).range(from, to),
   ])
 

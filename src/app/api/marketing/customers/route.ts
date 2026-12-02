@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
 import { unauthorized, badRequest, serverError, created, ok } from '@/lib/api/respond'
 import { stripReadOnly } from '@/lib/api/sanitize'
+import { parseCustomerSort } from '@/lib/crm/customer-grid-prefs'
 import { isUserCrmAttachmentUrl } from '@/lib/crm/attachments'
 
 // GET /api/marketing/customers?search=&status=&assigned_to=&tag_id=&page=1&limit=50
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
   const assignedTo = searchParams.get('assigned_to')
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
   const hasTags = searchParams.get('has_tags') === 'true'
+  const sort = parseCustomerSort(searchParams.get('sort'), searchParams.get('dir'))
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10))
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') ?? '50', 10)))
   const from = (page - 1) * limit
@@ -51,7 +53,8 @@ export async function GET(req: NextRequest) {
         .from('crm_customers')
         .select('id, name, client_status, phone, website, assigned_to, logo_url, created_at, updated_at')
         .is('deleted_at', null)
-        .order('name')
+        .order(sort.column, { ascending: sort.dir === 'asc', nullsFirst: false })
+        .order('name') // stable tiebreak
     ).range(from, to),
   ])
 

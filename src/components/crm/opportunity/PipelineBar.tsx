@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { opportunityStatusBadge } from '@/lib/badges'
+import { StageTip } from './StageTip'
 
 type OppStatus = 'open' | 'won' | 'lost' | 'stalled'
 type PipelineStage = 'Send Quote' | 'Follow Up on Quote' | 'Quote Accepted' | 'Send Thank You Email'
@@ -257,13 +258,13 @@ export function PipelineBar({
 
           return (
             <div key={stage} className="flex items-center flex-1 min-w-0">
+              <StageTip stage={stage} className="flex-1 min-w-0 flex">
               <button
                 onClick={() => isClickable && onStageClick(stage)}
                 disabled={!isClickable}
-                title={stage}
                 style={{ transition: 'background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s' }}
                 className={[
-                  'flex-1 px-2 py-2 text-xs font-medium text-center rounded-none first:rounded-l-xl last:rounded-r-xl border relative',
+                  `flex-1 px-2 py-2 text-xs font-medium text-center rounded-none ${idx === 0 ? 'rounded-l-xl' : ''} ${idx === STAGES.length - 1 ? 'rounded-r-xl' : ''} border relative`,
                   isActive
                     ? 'bg-purple-700 text-white border-purple-700 stage-active-glow'
                     : isPast
@@ -285,6 +286,7 @@ export function PipelineBar({
                   <span className="block truncate">{stage}</span>
                 )}
               </button>
+              </StageTip>
               {idx < STAGES.length - 1 && (
                 <div className={`w-0 h-0 border-t-[16px] border-b-[16px] border-l-[10px] border-t-transparent border-b-transparent z-10 -mx-0.5 flex-shrink-0 ${
                   isPast || isActive ? 'border-l-purple-200' : 'border-l-slate-200'
