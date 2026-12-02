@@ -197,7 +197,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   if (error) return serverError(error.message)
 
-  if (newStatus === 'won' || newStatus === 'lost') {
+  // Only on an actual change: the edit form resends status, and a plain save must not re-close tasks.
+  if ((newStatus === 'won' || newStatus === 'lost') && newStatus !== current.status) {
     const { error: taskError } = await completeOpenTasksForOpportunity(adminClient, id)
     if (taskError) Sentry.captureException(taskError)
   }
