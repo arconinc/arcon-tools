@@ -14,6 +14,8 @@ import { opportunityStatusBadge, taskStatusBadge } from '@/lib/badges'
 import { Field, FieldInput } from '@/components/ui'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { CloseReasonModal } from '@/components/crm/opportunity/CloseReasonModal'
+import { StageFollowUpModal } from '@/components/crm/opportunity/StageFollowUpModal'
+import { stageFollowUp } from '@/lib/crm/stage-followups'
 import { PipelineBar, STAGES } from '@/components/crm/opportunity/PipelineBar'
 import { OPPORTUNITY_CATEGORIES as CATEGORIES } from '@/components/crm/opportunity/NewOpportunityForm'
 import { useResponsibleOptions } from '@/hooks/useResponsibleOptions'
@@ -83,6 +85,11 @@ function contactName(c: { first_name: string; last_name: string }) {
   return [c.first_name, c.last_name].filter(Boolean).join(' ')
 }
 
+function linkedContactNameOf(opp: OppDetail) {
+  const c = opp.customer_contacts.find((x) => x.id === opp.contact_id)
+  return c ? contactName(c) : null
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function OpportunityDetail({ id, onClose, modal = false }: { id: string; onClose: () => void; modal?: boolean }) {
@@ -104,6 +111,8 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
   const [editError, setEditError] = useState<string | null>(null)
   const [stageSaving, setStageSaving] = useState(false)
   const [closeModal, setCloseModal] = useState<'won' | 'lost' | null>(null)
+  const [followUpStage, setFollowUpStage] = useState<PipelineStage | null>(null)
+  const [followUpSaving, setFollowUpSaving] = useState(false)
 
   // Tags
   const [tagIds, setTagIds] = useState<string[]>([])
@@ -191,6 +200,9 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
       if (!full.error) setOpp(full)
       setEditing(false)
+      if (payload.pipeline_stage && payload.pipeline_stage !== opp.pipeline_stage && (payload.status ?? opp.status) === 'open') {
+        setFollowUpStage(payload.pipeline_stage)
+      }
     } finally {
       setSaving(false)
     }
@@ -198,6 +210,7 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
 
   async function handleStageClick(stage: PipelineStage) {
     if (!opp || stageSaving) return
+    const changed = stage !== opp.pipeline_stage
     setStageSaving(true)
     try {
       const res = await fetch(`/api/marketing/opportunities/${opp.id}`, {
@@ -210,6 +223,7 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       // Refresh full detail to get new history
       const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
       if (!full.error) setOpp(full)
+      if (changed && opp.status === 'open') setFollowUpStage(stage)
     } finally {
       setStageSaving(false)
     }
@@ -225,7 +239,40 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
     setCloseModal(result)
   }
 
-  async function handleCloseConfirm(newStatus: string, reason: string) {
+  async function createFollowUp(dueDate: string) {
+    if (!opp || !followUpStage) return
+    const followUp = stageFollowUp(followUpStage, {
+      oppName: opp.name,
+      customerName: opp.customer?.name,
+      contactName: linkedContactNameOf(opp),
+      value: opp.value,
+    })
+    if (!followUp) return
+    setFollowUpSaving(true)
+    try {
+      // assigned_to omitted on purpose: the task API assigns it to the signed-in user.
+      const res = await fetch('/api/marketing/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: followUp.title,
+          description: followUp.description,
+          due_date: dueDate,
+          opportunity_id: opp.id,
+          customer_id: opp.customer_id,
+        }),
+      })
+      if (!res.ok) { alert((await res.json().catch(() => ({}))).error ?? 'Could not create task'); return }
+      const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
+      if (!full.error) setOpp(full)
+      setTaskCreatedToastOpen(true)
+      setFollowUpStage(null)
+    } finally {
+      setFollowUpSaving(false)
+    }
+  }
+
+  async function handleCloseConfirm(newStatus: string, reason: string, completeTasks = true) {
     if (!opp) return
     setCloseModal(null)
     setStageSaving(true)
@@ -233,7 +280,7 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       const res = await fetch(`/api/marketing/opportunities/${opp.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus, status_reason: reason || null }),
+        body: JSON.stringify({ status: newStatus, status_reason: reason || null, complete_tasks: completeTasks }),
       })
       const data = await res.json()
       if (!res.ok) { alert(data.error ?? 'Update failed'); return }
@@ -667,10 +714,24 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       {closeModal && (
         <CloseReasonModal
           result={closeModal}
-          onConfirm={(reason) => handleCloseConfirm(closeModal, reason)}
+          onConfirm={(reason, completeTasks) => handleCloseConfirm(closeModal, reason, completeTasks)}
           onCancel={() => setCloseModal(null)}
         />
       )}
+
+      {/* ── Stage follow-up offer ── */}
+      {followUpStage && (() => {
+        const followUp = stageFollowUp(followUpStage, { oppName: opp.name, customerName: opp.customer?.name, contactName: linkedContactNameOf(opp), value: opp.value })
+        return followUp ? (
+          <StageFollowUpModal
+            stage={followUpStage}
+            followUp={followUp}
+            saving={followUpSaving}
+            onCreate={createFollowUp}
+            onSkip={() => setFollowUpStage(null)}
+          />
+        ) : null
+      })()}
 
       {/* ── Activity Tab ── */}
       {activeTab === 'activity' && (

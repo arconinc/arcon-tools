@@ -45,6 +45,15 @@ describe('PATCH /api/marketing/opportunities/[id] task completion', () => {
     expect(completeTasks).not.toHaveBeenCalled()
   })
 
+  it('leaves tasks alone when the user declines to complete them', async () => {
+    current = { status: 'open' }
+    await PATCH(
+      new NextRequest('http://x/api/marketing/opportunities/o1', { method: 'PATCH', body: JSON.stringify({ status: 'won', complete_tasks: false }) }),
+      { params: Promise.resolve({ id: 'o1' }) },
+    )
+    expect(completeTasks).not.toHaveBeenCalled()
+  })
+
   it('leaves tasks alone when re-opening', async () => {
     current = { status: 'won' }
     await patch('open')

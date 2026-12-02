@@ -247,12 +247,12 @@ export default function OpportunitiesPage() {
     fetchOpps(page)
   }
 
-  async function closeOpportunity(o: OppListItem, status: 'won' | 'lost', reason: string) {
+  async function closeOpportunity(o: OppListItem, status: 'won' | 'lost', reason: string, completeTasks: boolean) {
     setClosing(null)
     const res = await fetch(`/api/marketing/opportunities/${o.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, status_reason: reason || null }),
+      body: JSON.stringify({ status, status_reason: reason || null, complete_tasks: completeTasks }),
     })
     if (!res.ok) alert((await res.json().catch(() => ({}))).error ?? 'Update failed')
     fetchOpps(page)
@@ -446,7 +446,7 @@ export default function OpportunitiesPage() {
       {closing && (
         <CloseReasonModal
           result={closing.result}
-          onConfirm={(reason) => closeOpportunity(closing.opp, closing.result, reason)}
+          onConfirm={(reason, completeTasks) => closeOpportunity(closing.opp, closing.result, reason, completeTasks)}
           onCancel={() => setClosing(null)}
         />
       )}

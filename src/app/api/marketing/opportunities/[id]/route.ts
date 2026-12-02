@@ -138,7 +138,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json()
 
   // Extract tag_ids and strip read-only fields + related arrays
-  const { tag_ids, ...rest } = body
+  const { tag_ids, complete_tasks, ...rest } = body
   const updates = stripReadOnly(rest, ['tags', 'customer', 'assigned_user', 'tasks', 'completed_tasks', 'completed_tasks_total', 'stage_history', 'files', 'customer_name', 'assigned_user_name', 'responsible_user', 'customer_contacts'])
 
   const adminClient = createAdminClient()
@@ -211,7 +211,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (error) return serverError(error.message)
 
   // Only on an actual change: the edit form resends status, and a plain save must not re-close tasks.
-  if ((newStatus === 'won' || newStatus === 'lost') && newStatus !== current.status) {
+  // complete_tasks: false lets the user keep tasks open; omitted (MCP, scripts) keeps the old behavior.
+  if ((newStatus === 'won' || newStatus === 'lost') && newStatus !== current.status && complete_tasks !== false) {
     const { error: taskError } = await completeOpenTasksForOpportunity(adminClient, id)
     if (taskError) Sentry.captureException(taskError)
   }
