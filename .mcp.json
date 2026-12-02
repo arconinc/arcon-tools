@@ -3,6 +3,14 @@
     "supabase": {
       "type": "http",
       "url": "https://mcp.supabase.com/mcp?project_ref=hrjlnxoyindmmacdjbsn&read_only=true"
+    },
+    "arcon-tools": {
+      "type": "remote",
+      "url": "https://thearc.arconinc.com/api/mcp",
+      "headers": {
+        "authorization": "Bearer ${ARC_MCP_TOKEN}"
+      },
+      "oauth": false
     }
   }
 }
