@@ -33,8 +33,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const usersMap: Record<string, string> = {}
   for (const u of users ?? []) usersMap[u.id] = u.display_name
 
+  // Already in The Arc? Linked via "Add to The Arc", or a live customer with the same name was added by hand.
+  let crmCustomerId: string | null = null
+  if (data.crm_customer_id) {
+    const { data: linked } = await adminClient.from('crm_customers').select('id').eq('id', data.crm_customer_id).is('deleted_at', null).maybeSingle()
+    crmCustomerId = linked?.id ?? null
+  }
+  if (!crmCustomerId && data.company_name) {
+    const escaped = data.company_name.trim().replace(/[\\%_]/g, '\\$&')
+    const { data: byName } = await adminClient.from('crm_customers').select('id').ilike('name', escaped).is('deleted_at', null).limit(1).maybeSingle()
+    crmCustomerId = byName?.id ?? null
+  }
+
   return ok({
     ...data,
+    crm_customer_id: crmCustomerId,
     assigned_user: data.assigned_to ? { id: data.assigned_to, display_name: usersMap[data.assigned_to] ?? null } : null,
     claimed_user: data.claimed_by ? { id: data.claimed_by, display_name: usersMap[data.claimed_by] ?? null } : null,
     created_by_user: data.created_by ? { id: data.created_by, display_name: usersMap[data.created_by] ?? null } : null,

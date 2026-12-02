@@ -998,6 +998,7 @@ export interface AturianCustomerQueueEntry {
   ap_first_name: string | null
   ap_last_name: string | null
   ap_email: string | null
+  crm_customer_id: string | null
   status: AturianQueueStatus
   task_id: string | null
   claimed_by: string | null

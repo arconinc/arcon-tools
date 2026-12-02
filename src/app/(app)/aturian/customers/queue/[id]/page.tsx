@@ -86,6 +86,13 @@ export default function AturianCustomerQueueDetailPage() {
         Customer Queue
       </Link>
 
+      {entry.crm_customer_id && (
+        <div className="mb-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
+          This customer has already been added to The Arc.{' '}
+          <Link href={`/sales/customers/${entry.crm_customer_id}`} className="underline hover:text-green-900">View customer</Link>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-xl font-bold text-slate-900">{entry.company_name}</h1>
         <div className="flex items-center gap-2">
@@ -113,6 +120,14 @@ export default function AturianCustomerQueueDetailPage() {
           )}
           {entry.status === 'complete' && (
             <span className="text-sm text-green-700 font-medium">Completed by {entry.completed_by_user?.display_name ?? '—'}</span>
+          )}
+          {entry.status === 'complete' && !entry.crm_customer_id && (
+            <Link
+              href={`/sales/customers/new?from_aturian=${entry.id}`}
+              className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-xl transition-colors"
+            >
+              Add to The Arc
+            </Link>
           )}
         </div>
       </div>

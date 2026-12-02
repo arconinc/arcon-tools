@@ -21,7 +21,8 @@ import { ArtworkUploadModal } from '@/components/crm/customer/ArtworkUploadModal
 import { AddContactModal } from '@/components/crm/customer/AddContactModal'
 import { formatPhoneInput } from '@/lib/phone'
 import { useFormValidation, inputCls, selectCls, FieldError } from '@/lib/form-validation'
-import { CrmForm } from '@/types'
+import { CrmForm, type AturianCustomerQueueDetail } from '@/types'
+import { queueEntryToCreateForm } from '@/lib/aturian-to-crm'
 import { getCustomerFormsByState, getGeneralForms, US_STATES } from '@/lib/forms-utils'
 import { buildCompanySummary } from '@/lib/customer/helpers'
 import { useCustomer, useCrmUsers, useArtwork, useCustomerEdit, type CustomerDetail, type BrandDataLocal } from '@/hooks'
@@ -41,7 +42,7 @@ type CreateForm = {
   name: string; client_status: string; assigned_to: string; phone: string; website: string
   linkedin: string; email_domains: string; description: string
   commissioned_client: string; tax_exempt: string
-  billing_address1: string; billing_city: string; billing_state: string; billing_zip: string
+  billing_address1: string; billing_address2: string; billing_city: string; billing_state: string; billing_zip: string
   orderer_first_name: string; orderer_last_name: string; orderer_email: string
   ap_first_name: string; ap_last_name: string; ap_email: string
 }
@@ -178,10 +179,26 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
 
   const [createForm, setCreateForm] = useState<CreateForm>({
     name: '', client_status: '', assigned_to: '', phone: '', website: '', linkedin: '', email_domains: '', description: '', commissioned_client: '', tax_exempt: '',
-    billing_address1: '', billing_city: '', billing_state: '', billing_zip: '',
+    billing_address1: '', billing_address2: '', billing_city: '', billing_state: '', billing_zip: '',
     orderer_first_name: '', orderer_last_name: '', orderer_email: '',
     ap_first_name: '', ap_last_name: '', ap_email: '',
   })
+  // "Add to The Arc" from an Aturian customer queue entry: /sales/customers/new?from_aturian=<queue id>
+  const [aturianQueueId, setAturianQueueId] = useState<string | null>(null)
+  const [aturianHasCert, setAturianHasCert] = useState(false)
+  useEffect(() => {
+    if (!isNew) return
+    const queueId = new URLSearchParams(window.location.search).get('from_aturian')
+    if (!queueId) return
+    fetch(`/api/marketing/aturian-queue/${queueId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((entry: AturianCustomerQueueDetail | null) => {
+        if (!entry) return
+        setAturianQueueId(queueId)
+        setAturianHasCert(entry.files.some((f) => f.label === 'Tax Certificate'))
+        setCreateForm((prev) => ({ ...prev, ...queueEntryToCreateForm(entry) }))
+      })
+  }, [isNew])
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const [apDuplicateError, setApDuplicateError] = useState<string | null>(null)
@@ -255,7 +272,7 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
       setApDuplicateError(duplicateError)
       return
     }
-    if (createForm.tax_exempt === 'yes' && !taxCertificateFile) {
+    if (createForm.tax_exempt === 'yes' && !taxCertificateFile && !aturianHasCert) {
       setTaxCertificateError('Tax Certificate is required when Tax Exempt is Yes')
       return
     }
@@ -286,11 +303,13 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
           commissioned_client: createForm.commissioned_client || null,
           tax_exempt: createForm.tax_exempt === 'yes',
           billing_address1: createForm.billing_address1 || null,
+          billing_address2: createForm.billing_address2 || null,
           billing_city: createForm.billing_city || null,
           billing_state: createForm.billing_state || null,
           billing_zip: createForm.billing_zip || null,
           tag_ids: createTagIds,
           tax_certificate_url: taxCertificateUrl,
+          aturian_queue_id: aturianQueueId,
         }),
       })
       const data = await res.json()
@@ -426,12 +445,16 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
                   <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Tax Certificate</label>
                   <input
                     type="file"
-                    required
+                    required={!aturianHasCert}
                     onChange={(e) => { setTaxCertificateFile(e.target.files?.[0] ?? null); setTaxCertificateError(null) }}
                     className={`block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-purple-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-purple-700 hover:file:bg-purple-100 ${taxCertificateError ? 'text-red-700' : ''}`}
                   />
                   {taxCertificateError && <p className="mt-1 text-xs text-red-600">{taxCertificateError}</p>}
-                  <p className="mt-1 text-xs text-slate-400">Upload customer exemption certificate. It will appear in related files as Tax Certificate.</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {aturianHasCert
+                      ? 'The certificate from the Aturian request will be attached automatically. Upload a file here only to replace it.'
+                      : 'Upload customer exemption certificate. It will appear in related files as Tax Certificate.'}
+                  </p>
                 </div>
               )}
             </div>
@@ -449,6 +472,12 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
                   onChange={(e) => { setCreateForm((p) => ({ ...p, billing_address1: e.target.value })); clearCreateError('billing_address1') }}
                   className={inputCls(createErrors.billing_address1)} />
                 <FieldError error={createErrors.billing_address1} />
+              </div>
+              <div className="col-span-3">
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide">Address Line 2</label>
+                <input type="text" value={createForm.billing_address2}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, billing_address2: e.target.value }))}
+                  className={inputCls()} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">City</label>

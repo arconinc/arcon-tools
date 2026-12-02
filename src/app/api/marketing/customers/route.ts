@@ -106,16 +106,23 @@ export async function POST(req: NextRequest) {
   if (!appUser) return unauthorized()
 
   const body = await req.json()
-  const { name, tag_ids, tax_certificate_url, ...rest } = body
+  const { name, tag_ids, tax_certificate_url, aturian_queue_id, ...rest } = body
   if (!name?.trim()) return badRequest('Name is required')
-  const taxCertificateUrl = typeof tax_certificate_url === 'string' ? tax_certificate_url.trim() : ''
+  const adminClient = createAdminClient()
+  let taxCertificateUrl = typeof tax_certificate_url === 'string' ? tax_certificate_url.trim() : ''
+  let trustedCertificate = false
+  // "Add to The Arc": reuse the certificate already uploaded to the Aturian queue entry.
+  if (rest.tax_exempt === true && !taxCertificateUrl && typeof aturian_queue_id === 'string') {
+    const { data: queueCert } = await adminClient
+      .from('crm_files').select('url').eq('aturian_queue_id', aturian_queue_id).eq('label', 'Tax Certificate').limit(1).maybeSingle()
+    if (queueCert?.url) { taxCertificateUrl = queueCert.url; trustedCertificate = true }
+  }
   const hasTaxCertificateUrl = taxCertificateUrl.length > 0
   if (rest.tax_exempt === true && !hasTaxCertificateUrl) return badRequest('Tax Certificate is required when Tax Exempt is Yes')
-  if (hasTaxCertificateUrl && !isUserCrmAttachmentUrl(taxCertificateUrl, appUser.id)) return badRequest('Invalid tax certificate URL')
+  if (hasTaxCertificateUrl && !trustedCertificate && !isUserCrmAttachmentUrl(taxCertificateUrl, appUser.id)) return badRequest('Invalid tax certificate URL')
 
   const safeRest = stripReadOnly(rest, ['tags', 'assigned_user', 'created_by_user', 'contacts', 'opportunities', 'files', 'brand_data'])
 
-  const adminClient = createAdminClient()
   const { data, error } = await adminClient
     .from('crm_customers')
     .insert({ name: name.trim(), ...safeRest, created_by: appUser.id })
@@ -138,6 +145,10 @@ export async function POST(req: NextRequest) {
       await adminClient.from('crm_customers').delete().eq('id', data.id)
       return serverError(fileError.message)
     }
+  }
+
+  if (typeof aturian_queue_id === 'string') {
+    await adminClient.from('aturian_customer_queue').update({ crm_customer_id: data.id }).eq('id', aturian_queue_id)
   }
 
   if (Array.isArray(tag_ids) && tag_ids.length > 0) {
