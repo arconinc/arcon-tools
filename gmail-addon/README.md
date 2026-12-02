@@ -18,21 +18,15 @@ The Arc API (/api/addon/*)
 Supabase (crm_tasks, users)
 ```
 
-**Auth:** The add-on sends `Authorization: Bearer <ARC_API_KEY>` + `X-User-Email: <gmail user>` on every request. The Arc API verifies the key against the `ADDON_API_KEY` env var and looks up the user by email.
+**Auth:** The add-on sends the signed-in user's Google ID token (`ScriptApp.getIdentityToken()`) in an `X-Identity-Token` header. The Arc API verifies it with Google (signature, expiry, audience = `ADDON_OAUTH_CLIENT_ID`) and looks up the active user by the verified email. There is no shared secret.
 
 ---
 
 ## One-Time Setup
 
-### 1. Set ADDON_API_KEY in Vercel
+### 1. Set ADDON_OAUTH_CLIENT_ID in Vercel
 
-The key is already in `.env.local`. Add it to your Vercel project:
-
-```
-ADDON_API_KEY=9cd69c08bf7cbde78644a3575614ead8a42eb6b2281a970abfe126661a3eb64f
-```
-
-Go to Vercel → Project → Settings → Environment Variables → add `ADDON_API_KEY`.
+This is the OAuth client ID Google puts in the `aud` claim of the add-on's ID token. You get it in step 4 (run `logAudience`), so come back and set it in Vercel → Project → Settings → Environment Variables as `ADDON_OAUTH_CLIENT_ID`, then redeploy. Until it's set, every add-on request is rejected.
 
 ### 2. Create the Apps Script Project
 
@@ -50,15 +44,9 @@ Copy the contents of each file below into the Apps Script editor:
 | `gmail-addon/Config.gs` | Create a new script file named `Config` |
 | `gmail-addon/Code.gs` | Paste into the default `Code.gs` |
 
-### 4. Set Script Properties
+### 4. Find the audience (ID token client ID)
 
-In Apps Script: **Project Settings** → **Script properties** → **Add script property**:
-
-| Property | Value |
-|---|---|
-| `ARC_API_KEY` | `9cd69c08bf7cbde78644a3575614ead8a42eb6b2281a970abfe126661a3eb64f` |
-
-> Keep this value secret — it grants write access to the CRM.
+In the Apps Script editor, select the `logAudience` function, click **Run**, authorize, then open **Execution log** and copy the `ADDON_OAUTH_CLIENT_ID` value into Vercel (step 1). No script properties or secrets are needed.
 
 ### 5. Deploy as a Gmail Add-On
 
@@ -98,7 +86,7 @@ This allows all users in your Google Workspace to use the add-on without individ
    - Fill in:
      - **App name:** `The Arc`
      - **Description:** `Create CRM tasks in The Arc directly from Gmail. Includes email context (subject, sender, body, thread link) and smart defaults for category, priority, and due date.`
-     - **Icon URL:** `https://thearc.arconinc.com/the-arc-icon.png`
+     - **Icon URL:** `https://thearc.arconinc.com/the-arc-logo.png`
      - **Organization:** `Arcon Solutions`
      - **Support URL:** `https://thearc.arconinc.com/help`
    - Click **Continue**
@@ -142,7 +130,7 @@ This allows all users in your Google Workspace to use the add-on without individ
 The home card and form use **Arcon brand colors**:
 - **Primary:** `#6b1e98` (deep purple) — defined in `appsscript.json`
 - **Secondary:** `#f3e8ff` (light purple) — used in highlights
-- **Logo:** Dedicated app icon at `https://thearc.arconinc.com/the-arc-icon.png` — shown in header
+- **Logo:** Dedicated app icon at `https://thearc.arconinc.com/the-arc-logo.png` — shown in header
 
 The UI includes:
 - **Email context display:** Subject, sender, body snippet (first 300 chars)
@@ -152,23 +140,9 @@ The UI includes:
 
 ---
 
-## Testing the API Locally
+## Testing the API
 
-Before deploying the add-on, verify the API endpoints work:
-
-```bash
-# List users
-curl http://localhost:3000/api/addon/users \
-  -H "Authorization: Bearer 9cd69c08bf7cbde78644a3575614ead8a42eb6b2281a970abfe126661a3eb64f" \
-  -H "X-User-Email: you@arconinc.com"
-
-# Create a task
-curl -X POST http://localhost:3000/api/addon/tasks \
-  -H "Authorization: Bearer 9cd69c08bf7cbde78644a3575614ead8a42eb6b2281a970abfe126661a3eb64f" \
-  -H "X-User-Email: you@arconinc.com" \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Test from Gmail","category":"To Do General","priority":"medium","due_date":"2026-04-03"}'
-```
+The endpoints require a real Google ID token, so test through the add-on itself (Deploy → Test deployments → open Gmail → The Arc). Check the Apps Script **Executions** page for errors.
 
 ---
 
@@ -184,7 +158,7 @@ The add-on is fully branded with Arcon colors and logo. To update branding:
 
 2. **Logo:** Update in three places:
    - `appsscript.json`: `"logoUrl"`
-   - `Code.gs`: All card headers use `setImageUrl('https://thearc.arconinc.com/the-arc-icon.png')`
+   - `Code.gs`: All card headers use `setImageUrl('https://thearc.arconinc.com/the-arc-logo.png')`
 
 3. **App name & descriptions:** Edit in:
    - `appsscript.json`: `"name": "The Arc"`
@@ -274,9 +248,8 @@ function showEmailReportForm(e) {
 4. Try an action (e.g., "Create CRM Task")
 5. Check for error messages
 6. Common issues:
-   - **"ARC_API_KEY is not set"** — Script Properties missing the key
-   - **"Unauthorized"** — User email not found in Arc users table
-   - **"Arc API error (401)"** — Invalid API key in Script Properties
+   - **"Arc API error (401)"** — `ADDON_OAUTH_CLIENT_ID` missing/wrong in Vercel (run `logAudience` and compare), or the user's Google email isn't an active user in The Arc
+   - **"Could not obtain identity token"** — add-on not authorized; check the `openid` and `userinfo.email` scopes
 
 ### Reset authorization
 - Users: Gmail settings → Plugins → find "The Arc" → click options (⋮) → Remove
@@ -291,6 +264,9 @@ function showEmailReportForm(e) {
 | `gmail-addon/appsscript.json` | Add-on manifest (OAuth scopes, triggers) |
 | `gmail-addon/Config.gs` | API base URL, category/priority constants |
 | `gmail-addon/Code.gs` | All UI cards and action handlers |
-| `src/app/api/addon/auth.ts` | Shared API key auth helper |
+| `src/app/api/addon/auth.ts` | Google ID token auth helper |
+| `src/app/api/addon/google-id-token.ts` | ID token verification (tokeninfo + audience check) |
 | `src/app/api/addon/users/route.ts` | `GET /api/addon/users` |
-| `src/app/api/addon/tasks/route.ts` | `POST /api/addon/tasks` |
+| `src/app/api/addon/tasks/route.ts` | `POST /api/addon/tasks` (optionally creates an opportunity) |
+| `src/app/api/addon/lookup/route.ts` | `GET /api/addon/lookup?email=` sender → contact/customer |
+| `src/app/api/addon/customers/route.ts` | `GET /api/addon/customers?q=` customer name search |

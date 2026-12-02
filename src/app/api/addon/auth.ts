@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { verifyAddonIdToken } from './google-id-token'
 
 export interface AddonUser {
   id: string
@@ -11,28 +12,25 @@ export interface AddonUser {
  * Authenticates requests from the Gmail Add-On.
  *
  * Expects:
- *   Authorization: Bearer <ADDON_API_KEY>
- *   X-User-Email: <gmail user email>
+ *   X-Identity-Token: <Google ID token from ScriptApp.getIdentityToken()>
  *
+ * The token is verified with Google (signature, expiry, audience = ADDON_OAUTH_CLIENT_ID),
+ * so the caller can only act as the Google account they are actually signed in as.
  * Returns the matching Arc user, or null if auth fails.
  */
 export async function requireAddonUser(req: NextRequest): Promise<AddonUser | null> {
-  const authHeader = req.headers.get('authorization')
-  const userEmail = req.headers.get('x-user-email')
+  const idToken = req.headers.get('x-identity-token')
+  if (!idToken) return null
 
-  if (!authHeader || !userEmail) return null
-
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null
-  if (!token) return null
-
-  const apiKey = process.env.ADDON_API_KEY
-  if (!apiKey || token !== apiKey) return null
+  const email = await verifyAddonIdToken(idToken)
+  if (!email) return null
 
   const adminClient = createAdminClient()
   const { data: user } = await adminClient
     .from('users')
     .select('id, email, display_name')
-    .eq('email', userEmail.toLowerCase().trim())
+    .eq('email', email)
+    .is('deactivated_at', null)
     .single()
 
   if (!user) return null

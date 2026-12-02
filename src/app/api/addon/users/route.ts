@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
 import { requireAddonUser } from '../auth'
 
 // GET /api/addon/users
@@ -17,5 +18,16 @@ export async function GET(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ users: data ?? [], currentUserId: addonUser.id })
+  const { data: owners } = await adminClient
+    .from('group_memberships')
+    .select('user_id, groups!group_memberships_group_id_fkey!inner(key, is_active)')
+    .eq('groups.key', OPPORTUNITY_OWNERS_GROUP_KEY)
+    .eq('groups.is_active', true)
+  const ownerIds = new Set((owners ?? []).map((o: { user_id: string }) => o.user_id))
+
+  return NextResponse.json({
+    users: data ?? [],
+    owners: (data ?? []).filter((u: { id: string }) => ownerIds.has(u.id)),
+    currentUserId: addonUser.id,
+  })
 }
