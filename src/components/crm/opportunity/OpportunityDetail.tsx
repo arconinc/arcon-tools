@@ -181,6 +181,21 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
     setEditForm((prev) => ({ ...prev, [field]: value === '' ? null : value }))
   }
 
+  // Moving on means the old stage's canned follow-up is done. Matched by its canned title; best effort.
+  async function completePreviousStageTask() {
+    if (!opp) return
+    const prev = stageFollowUp(opp.pipeline_stage, { oppName: opp.name })
+    if (!prev) return
+    const open = opp.tasks.filter((t) => t.title === prev.title && t.status !== 'completed')
+    await Promise.all(open.map((t) =>
+      fetch(`/api/marketing/tasks/${t.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'completed', progress: 100 }),
+      }).catch(() => null),
+    ))
+  }
+
   async function saveEdit() {
     if (!opp) return
     setSaving(true)
@@ -197,12 +212,13 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       })
       const data = await res.json()
       if (!res.ok) { setEditError(data.error ?? 'Save failed'); return }
+      const stageChanged = !!payload.pipeline_stage && payload.pipeline_stage !== opp.pipeline_stage
+      if (stageChanged) await completePreviousStageTask()
       const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
       if (!full.error) setOpp(full)
       setEditing(false)
-      if (payload.pipeline_stage && payload.pipeline_stage !== opp.pipeline_stage && (payload.status ?? opp.status) === 'open') {
-        setFollowUpStage(payload.pipeline_stage)
-      }
+      const newStatus = payload.status ?? opp.status
+      if (stageChanged && newStatus !== 'won' && newStatus !== 'lost') setFollowUpStage(payload.pipeline_stage!)
     } finally {
       setSaving(false)
     }
@@ -220,10 +236,11 @@ export function OpportunityDetail({ id, onClose, modal = false }: { id: string; 
       })
       const data = await res.json()
       if (!res.ok) { alert(data.error ?? 'Update failed'); return }
+      if (changed) await completePreviousStageTask()
       // Refresh full detail to get new history
       const full = await fetch(`/api/marketing/opportunities/${opp.id}`).then((r) => r.json())
       if (!full.error) setOpp(full)
-      if (changed && opp.status === 'open') setFollowUpStage(stage)
+      if (changed && opp.status !== 'won' && opp.status !== 'lost') setFollowUpStage(stage)
     } finally {
       setStageSaving(false)
     }
