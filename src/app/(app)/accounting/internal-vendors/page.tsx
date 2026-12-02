@@ -9,7 +9,7 @@ export default async function InternalVendorsPage() {
   return (
     <div style={{ width: '100%' }}>
       <PageHeader title="Internal Vendors" subtitle="Logins for bank, credit card, internet and other non-sales vendors" />
-      <InternalVendors canManage={access.canManage} />
+      <InternalVendors superAdmin={access.superAdmin} />
     </div>
   )
 }
