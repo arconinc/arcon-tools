@@ -17,6 +17,7 @@ import { formatDate } from '@/lib/format'
 import { CrmNotesList } from '@/components/crm/CrmNotesList'
 import type { CrmNote } from '@/lib/crm/notes'
 import type { PlacesAddress } from '@/lib/google-places'
+import { buildGmailSearchUrl } from '@/lib/gmail-search'
 
 type DropdownUser = { id: string; display_name: string; email: string }
 type TagOption = { id: string; name: string; color: string }
@@ -349,6 +350,7 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
 
   const ef = editForm as Partial<ContactDetail>
   const hasAddress = !!(contact.mailing_address1 || contact.mailing_city || contact.other_address1 || contact.other_city)
+  const gmailSearchUrl = buildGmailSearchUrl([contact.email])
 
   return (
     <div className="px-6 py-5">
@@ -384,7 +386,15 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
               )}
             </div>
           </div>
-          <CrmDetailActions onCreateTask={() => setCreateTaskOpen(true)} />
+          <CrmDetailActions
+            onCreateTask={() => setCreateTaskOpen(true)}
+            externalAction={{
+              label: 'View in Gmail',
+              href: gmailSearchUrl,
+              title: `Search Gmail for messages with ${contact.first_name} ${contact.last_name}`,
+              disabledTitle: 'Add an email address to this contact to search Gmail.',
+            }}
+          />
         </div>
       </div>
 

@@ -33,6 +33,7 @@ import type { PlacesAddress, PlacesDetails } from '@/lib/google-places'
 import { uploadAttachment } from '@/lib/crm/upload-attachment'
 import { AttachFileModal } from '@/components/crm/AttachFileModal'
 import { CustomerMockupsGrid } from '@/components/mockups/CustomerMockupsGrid'
+import { buildGmailSearchUrl } from '@/lib/gmail-search'
 
 type DropdownUser = { id: string; display_name: string; email: string }
 
@@ -603,6 +604,7 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
 
   // ── Detail page ─────────────────────────────────────────────────────────────
   const ef = edit.editForm as Partial<CustomerDetail>
+  const gmailSearchUrl = buildGmailSearchUrl(customer.contacts.map((contact) => contact.email))
 
   return (
     <div className="px-6 py-5">
@@ -622,6 +624,7 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
         phone={customer.phone}
         website={customer.website}
         id={customer.id}
+        gmailSearchUrl={gmailSearchUrl}
         onCreateOpportunity={() =>
           router.push(
             `/sales/opportunities/new?customer_id=${customer.id}&customer_name=${encodeURIComponent(customer.name)}`

@@ -9,6 +9,7 @@ type CustomerHeaderProps = {
   phone: string | null
   website: string | null
   id: string
+  gmailSearchUrl: string | null
   onCreateOpportunity: () => void
   onCreateTask: () => void
   onDelete?: () => void
@@ -22,13 +23,14 @@ export function CustomerHeader({
   phone,
   website,
   id,
+  gmailSearchUrl,
   onCreateOpportunity,
   onCreateTask,
   onDelete,
 }: CustomerHeaderProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-3">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         {logo_url && (
           <img
             src={logo_url}
@@ -72,7 +74,7 @@ export function CustomerHeader({
             )}
           </div>
         </div>
-        <div className="flex flex-shrink-0 items-center gap-2">
+        <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
           <button
             onClick={onCreateOpportunity}
             className="px-3 py-1.5 border border-purple-300 text-purple-700 text-sm font-medium rounded-lg hover:bg-purple-50 transition-colors"
@@ -81,6 +83,12 @@ export function CustomerHeader({
           </button>
           <CrmDetailActions
             onCreateTask={onCreateTask}
+            externalAction={{
+              label: 'View in Gmail',
+              href: gmailSearchUrl,
+              title: `Search Gmail for messages with ${name} contacts`,
+              disabledTitle: 'Add an email address to a linked contact to search Gmail.',
+            }}
             extraAction={onDelete ? { label: 'Delete customer', onClick: onDelete } : undefined}
           />
         </div>
