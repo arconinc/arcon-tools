@@ -388,6 +388,13 @@ export default function OpportunitiesPage() {
         {/* Filters */}
         <div className="flex gap-3 mb-5 flex-wrap items-center">
           <SearchInput value={search} onChange={setSearch} placeholder="Search name or customer…" />
+          <MultiSelect
+            options={responsibleSelectOptions}
+            value={responsibleFilter}
+            onChange={setResponsibleFilter}
+            placeholder="All Responsible"
+            label="Filter by responsible user"
+          />
           <FilterPillGroup
             options={STATUS_OPTIONS}
             value={statusFilter}
@@ -400,13 +407,6 @@ export default function OpportunitiesPage() {
             onChange={setStageFilter}
             placeholder="All Stages"
             label="Filter by stage"
-          />
-          <MultiSelect
-            options={responsibleSelectOptions}
-            value={responsibleFilter}
-            onChange={setResponsibleFilter}
-            placeholder="All Responsible"
-            label="Filter by responsible user"
           />
           {allTags.length > 0 && (
             <MultiSelect
