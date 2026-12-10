@@ -30,6 +30,7 @@ export function PlacesCompanyAutocomplete({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [selectingPlaceId, setSelectingPlaceId] = useState<string | null>(null)
   const sessionToken = useRef<string>(createSessionToken())
   const trimmedValue = value.trim()
@@ -103,7 +104,13 @@ export function PlacesCompanyAutocomplete({
   }
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+      }}
+    >
       <div className="flex items-end justify-between gap-3">
         <div className="flex-1 min-w-0">
           <label className={labelClassName}>
@@ -136,8 +143,12 @@ export function PlacesCompanyAutocomplete({
         autoComplete="organization"
         className={inputClassName}
       />
-      {(open || loading || error) && (
-        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+      {focused && (open || loading || error) && (
+        <div
+          // keep input focus when clicking a suggestion (Safari doesn't focus buttons on click)
+          onMouseDown={(event) => event.preventDefault()}
+          className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+        >
           {loading && (
             <div className="px-3 py-2 text-sm text-slate-500">Searching Google Places...</div>
           )}
