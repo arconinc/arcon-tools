@@ -132,7 +132,8 @@ export async function POST(req: NextRequest) {
       reason: reasonLabel,
     },
     recipientSpec: { department: 'HR' },
-    suppressUserIds: [dbUser.id],
+    // manager gets their own dispatch below; don't double-notify if they're in HR
+    suppressUserIds: [dbUser.id, ...(dbUser.manager_id ? [dbUser.manager_id] : [])],
   })
 
   // Notify the requester's manager (they can approve too)

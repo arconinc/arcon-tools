@@ -23,7 +23,7 @@ export const RESTRICTED_RESOURCES: Partial<Record<string, string>> = {
 
   // HR-only pages
   'page:/hr/tasks': 'access:hr_access',
-  'page:/hr/pto/requests': 'access:hr_access',
+  // /hr/pto/requests is not listed: its layout and API allow HR, admins, and managers of the requester.
 
   // Aturian supplier queue paperwork (may contain W9s / tax IDs)
   'file:bucket:aturian-supplier-files': 'access:accounting_access',
