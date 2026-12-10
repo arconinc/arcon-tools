@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { dispatchNotification } from '@/lib/notifications/dispatch'
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
   const adminClient = createAdminClient()
   const { data: dbUser } = await adminClient
     .from('users')
-    .select('id, display_name')
+    .select('id, display_name, manager_id')
     .eq('google_id', user.id)
     .single()
   if (!dbUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -133,6 +134,26 @@ export async function POST(req: NextRequest) {
     recipientSpec: { department: 'HR' },
     suppressUserIds: [dbUser.id],
   })
+
+  // Notify the requester's manager (they can approve too)
+  if (dbUser.manager_id) {
+    try {
+      await dispatchNotification({
+        definition: ptoSubmitted,
+        payload: {
+          request_id: request.id,
+          requester_name: dbUser.display_name,
+          start_date,
+          end_date,
+          reason: reasonLabel,
+        },
+        recipientSpec: { userId: dbUser.manager_id },
+        suppressUserIds: [dbUser.id],
+      })
+    } catch (err) {
+      Sentry.captureException(err)
+    }
+  }
 
   return NextResponse.json({ request: { ...request, task_id: task?.id ?? null } }, { status: 201 })
 }

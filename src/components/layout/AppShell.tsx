@@ -35,6 +35,7 @@ interface AppShellProps {
   impersonatedUserName?: string
   evaluatedFlags?: Record<string, boolean>
   hasInternalVendors?: boolean
+  isManager?: boolean
 }
 
 type NavBadge = { text: string; variant: 'purple' | 'green' | 'muted' }
@@ -48,6 +49,7 @@ type NavItemDef = {
   adminMatch?: boolean    // use pathname.startsWith instead of ===
   requiredRole?: string   // if set, hidden unless user has this role (or is admin)
   adminOnly?: boolean     // if set, hidden unless user is admin
+  managerAccess?: boolean // if set, also shown to users who have direct reports
   featureFlag?: string    // if set, hidden unless the named flag is enabled
   dividerBefore?: boolean // if set, render a separator above this item
   groupLabel?: string     // if set, render a sub-header above this item (nests items under one section)
@@ -120,11 +122,12 @@ const TEAM_KEY_TO_TASKS_LABEL: Record<string, string> = {
   az_warehouse: 'AZ Tasks',
 }
 
-function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Record<string, boolean> = {}, teams: NavTeam[] = [], hasInternalVendors = false): NavSection[] {
+function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Record<string, boolean> = {}, teams: NavTeam[] = [], hasInternalVendors = false, isManager = false): NavSection[] {
   const filter = (items: NavItemDef[]) =>
     items.filter(item => {
       if (item.adminOnly && !isAdmin) return false
       if (item.featureFlag && !featureFlags[item.featureFlag]) return false
+      if (item.managerAccess && isManager) return true
       return isAdmin || !item.requiredRole || roles.includes(item.requiredRole)
     })
   const artTeam = teams.find(t => t.key === 'art')
@@ -216,7 +219,7 @@ function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Recor
       label: 'HR',
       items: [
         { href: '/hr/pto', label: 'PTO Requests', icon: CalendarIcon, adminMatch: true },
-        { href: '/hr/pto/requests', label: 'Review PTO', icon: TaskCheckIcon, adminMatch: true, requiredRole: 'access:hr_access' },
+        { href: '/hr/pto/requests', label: 'Review PTO', icon: TaskCheckIcon, adminMatch: true, requiredRole: 'access:hr_access', managerAccess: true },
         { href: '/hr/links', label: 'Employee Links', icon: LinkIcon, adminMatch: true },
         { href: '/documents/hr', label: 'Documents', icon: DocumentIcon, adminMatch: true },
       ],
@@ -292,7 +295,7 @@ function buildNavSections(isAdmin: boolean, roles: string[], featureFlags: Recor
 
 // ── AppShell ──────────────────────────────────────────────────────────────────
 
-export default function AppShell({ children, user, isImpersonating, impersonatedUserName, evaluatedFlags = {}, hasInternalVendors = false }: AppShellProps) {
+export default function AppShell({ children, user, isImpersonating, impersonatedUserName, evaluatedFlags = {}, hasInternalVendors = false, isManager = false }: AppShellProps) {
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
@@ -480,7 +483,7 @@ export default function AppShell({ children, user, isImpersonating, impersonated
     .toUpperCase()
     .slice(0, 2)
 
-  const navSections = buildNavSections(user.is_admin, user.roles ?? [], evaluatedFlags, navTeams, hasInternalVendors)
+  const navSections = buildNavSections(user.is_admin, user.roles ?? [], evaluatedFlags, navTeams, hasInternalVendors, isManager)
   const sidebarWidth = sidebarCollapsed ? 52 : 228
 
   return (

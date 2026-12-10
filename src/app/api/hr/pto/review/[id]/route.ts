@@ -5,6 +5,7 @@ import { dispatchNotification } from '@/lib/notifications/dispatch'
 import { ptoReviewed } from '@/lib/notifications/registry'
 import { userHasAccessGroup } from '@/lib/auth/group-access'
 import { resolveAturianAssignee } from '@/lib/crm/aturian-assignees'
+import { canReviewAsManagerOrHr } from '@/lib/auth/manager-access'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -23,10 +24,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     .single()
   if (!dbUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!dbUser.is_admin) {
-    const isHr = await userHasAccessGroup(adminClient, dbUser.id, ['access:hr_access'])
-    if (!isHr) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const isHr = dbUser.is_admin || await userHasAccessGroup(adminClient, dbUser.id, ['access:hr_access'])
 
   const body = await req.json()
   const { action, reviewer_comment } = body
@@ -42,12 +40,23 @@ export async function PUT(req: NextRequest, { params }: Params) {
     .from('pto_requests')
     .select(`
       id, user_id, task_id, start_date, end_date, status,
-      users!user_id(id, display_name)
+      users!user_id(id, display_name, manager_id)
     `)
     .eq('id', id)
     .single()
 
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const requester = Array.isArray(existing.users) ? existing.users[0] : existing.users
+  if (!canReviewAsManagerOrHr({
+    isAdmin: dbUser.is_admin,
+    isHr,
+    callerId: dbUser.id,
+    requesterId: existing.user_id,
+    requesterManagerId: requester?.manager_id ?? null,
+  })) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
   if (existing.status === 'approved') {
     return NextResponse.json({ error: 'Request already approved' }, { status: 400 })
   }
