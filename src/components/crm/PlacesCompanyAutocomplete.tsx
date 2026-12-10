@@ -104,13 +104,7 @@ export function PlacesCompanyAutocomplete({
   }
 
   return (
-    <div
-      className="relative"
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
-      }}
-    >
+    <div className="relative">
       <div className="flex items-end justify-between gap-3">
         <div className="flex-1 min-w-0">
           <label className={labelClassName}>
@@ -131,6 +125,14 @@ export function PlacesCompanyAutocomplete({
           </select>
         </div>
       </div>
+      {/* Focus scope is input + dropdown only, so the Search Near select doesn't keep it open */}
+      <div
+        className="relative"
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+        }}
+      >
       <input
         type="text"
         value={value}
@@ -139,6 +141,12 @@ export function PlacesCompanyAutocomplete({
           setOpen(event.target.value.trim().length >= 3)
         }}
         onFocus={() => setOpen(trimmedValue.length >= 3 && suggestions.length > 0)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            setOpen(false)
+            setError(null)
+          }
+        }}
         required={required}
         autoComplete="organization"
         className={inputClassName}
@@ -185,6 +193,7 @@ export function PlacesCompanyAutocomplete({
           )}
         </div>
       )}
+      </div>
     </div>
   )
 }

@@ -26,6 +26,7 @@ export function PlacesAddressAutocomplete({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [selectingPlaceId, setSelectingPlaceId] = useState<string | null>(null)
   const sessionToken = useRef<string>(createSessionToken())
   const trimmedValue = value.trim()
@@ -131,7 +132,13 @@ export function PlacesAddressAutocomplete({
   }
 
   return (
-    <div className="relative inline-flex">
+    <div
+      className="relative inline-flex"
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+      }}
+    >
       <button
         type="button"
         onClick={() => { setExpanded(false); setOpen(false) }}
@@ -154,6 +161,13 @@ export function PlacesAddressAutocomplete({
               setOpen(event.target.value.trim().length >= 3)
             }}
             onFocus={() => setOpen(trimmedValue.length >= 3 && suggestions.length > 0)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setOpen(false)
+                setError(null)
+              }
+            }}
+            autoFocus
             placeholder={placeholder}
             className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white"
           />
@@ -171,8 +185,12 @@ export function PlacesAddressAutocomplete({
           </select>
         </div>
       </div>
-      {(open || loading || error) && (
-        <div className="absolute right-0 top-full z-30 mt-[5.5rem] w-[28rem] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+      {focused && (open || loading || error) && (
+        <div
+          // keep input focus when clicking a suggestion (Safari doesn't focus buttons on click)
+          onMouseDown={(event) => event.preventDefault()}
+          className="absolute right-0 top-full z-30 mt-[5.5rem] w-[28rem] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+        >
           {loading && <div className="px-3 py-2 text-sm text-slate-500">Searching Google Places...</div>}
           {!loading && error && <div className="px-3 py-2 text-sm text-red-700">{error}</div>}
           {!loading && !error && suggestions.length === 0 && trimmedValue.length >= 3 && (
