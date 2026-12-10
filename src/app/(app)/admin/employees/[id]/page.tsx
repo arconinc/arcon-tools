@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { TiptapEditor } from '@/components/news/TiptapEditor'
 import TagInput from '@/components/employees/TagInput'
 import EmployeeAvatar from '@/components/employees/EmployeeAvatar'
+import { MonthDayPicker } from '@/components/MonthDayPicker'
 import { formatPhoneInput } from '@/lib/phone'
 import type { OfficeLocation, EmploymentType, EmployeeSummary } from '@/types'
 
@@ -307,8 +308,8 @@ export default function AdminEmployeeEditPage({ params }: Props) {
           <div className="emp-section-title">HR Details</div>
           <div className="emp-field-grid">
             <div className="emp-field">
-              <label className="emp-label">Birthday (MM-DD)</label>
-              <input className="emp-input" placeholder="e.g. 03-15" maxLength={5} value={birthDate} onChange={(e) => { setBirthDate(e.target.value); isDirty.current = true }} />
+              <label className="emp-label">Birthday</label>
+              <MonthDayPicker value={birthDate} onChange={(v) => { setBirthDate(v); isDirty.current = true }} />
             </div>
             <div className="emp-field">
               <label className="emp-label">Start Date</label>
