@@ -72,6 +72,19 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
     onClose()
   }
 
+  async function handleSaveFileNote(fileId: string, note: string) {
+    if (!customer) return false
+    const res = await fetch(`/api/marketing/customers/${customer.id}/files/${fileId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    })
+    if (!res.ok) { alert('Saving note failed'); return false }
+    const updated = await res.json()
+    setCustomer((prev) => prev ? { ...prev, files: prev.files.map((f) => f.id === fileId ? { ...f, note: updated.note } : f) } : prev)
+    return true
+  }
+
   async function handleDeleteFile(fileId: string) {
     if (!customer || !confirm('Remove this file?')) return
     setDeletingFileId(fileId)
@@ -1180,6 +1193,7 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
             files={customer.files}
             onAddClick={() => setAttachOpen(true)}
             onDelete={handleDeleteFile}
+            onSaveNote={handleSaveFileNote}
             deletingFileId={deletingFileId}
           />
 
@@ -1275,6 +1289,7 @@ export function CustomerDetailView({ id, onClose, modal = false }: { id: string;
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         uploadUrl={`/api/marketing/customers/${customer?.id ?? ''}/files`}
+        withNote
         onAttached={(file) => {
           setCustomer((prev) => prev ? { ...prev, files: [file, ...prev.files] } : prev)
         }}

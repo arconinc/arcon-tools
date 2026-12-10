@@ -1,7 +1,31 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
-import { unauthorized, notFound, serverError, ok } from '@/lib/api/respond'
+import { unauthorized, notFound, badRequest, serverError, ok } from '@/lib/api/respond'
+
+// PATCH /api/marketing/customers/[id]/files/[fileId] — edit the note
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string; fileId: string }> }
+) {
+  const appUser = await requireUser()
+  if (!appUser) return unauthorized()
+
+  const { id, fileId } = await params
+  const { note } = await req.json()
+  if (note != null && typeof note !== 'string') return badRequest('note must be a string')
+
+  const { data, error } = await createAdminClient()
+    .from('crm_files')
+    .update({ note: note?.trim() || null })
+    .eq('id', fileId)
+    .eq('customer_id', id)
+    .select('id, label, url, note, created_at')
+    .single()
+
+  if (error || !data) return notFound('File not found')
+  return ok(data)
+}
 
 // DELETE /api/marketing/customers/[id]/files/[fileId]
 export async function DELETE(

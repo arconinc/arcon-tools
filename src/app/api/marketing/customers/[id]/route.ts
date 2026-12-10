@@ -29,7 +29,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const [contactsRes, oppsRes, filesRes, storesRes, tasksRes, completedRes, assignedUserRes, createdByUserRes, entityTagsRes] = await Promise.all([
     adminClient.from('crm_contacts').select('id, first_name, last_name, title, email, phone, type_of_contact, department').eq('customer_id', id).is('deleted_at', null).order('last_name'),
     adminClient.from('crm_opportunities').select('id, name, value, status, pipeline_stage, forecast_close_date, assigned_to').eq('customer_id', id).is('deleted_at', null).order('created_at', { ascending: false }),
-    adminClient.from('crm_files').select('id, label, url, created_at').eq('customer_id', id).order('created_at', { ascending: false }),
+    adminClient.from('crm_files').select('id, label, url, note, created_at').eq('customer_id', id).order('created_at', { ascending: false }),
     adminClient.from('store_customer_links').select('stores(id, store_id, store_name, status, is_active)').eq('customer_id', id),
     adminClient
       .from('crm_tasks')

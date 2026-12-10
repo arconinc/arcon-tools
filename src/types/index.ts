@@ -970,6 +970,7 @@ export interface CrmFile {
   contact_id: string | null
   opportunity_id: string | null
   aturian_queue_id: string | null
+  note?: string | null
   added_by: string
   created_at: string
 }

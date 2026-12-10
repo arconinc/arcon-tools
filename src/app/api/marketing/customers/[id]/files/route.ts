@@ -10,7 +10,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { id } = await params
   const body = await req.json()
-  const { label, url } = body
+  const { label, url, note } = body
 
   if (!label?.trim()) return badRequest('label is required')
   if (!url?.trim()) return badRequest('url is required')
@@ -22,8 +22,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data, error } = await adminClient
     .from('crm_files')
-    .insert({ customer_id: id, label: label.trim(), url, added_by: appUser.id })
-    .select('id, label, url, created_at')
+    .insert({ customer_id: id, label: label.trim(), url, note: typeof note === 'string' && note.trim() ? note.trim() : null, added_by: appUser.id })
+    .select('id, label, url, note, created_at')
     .single()
 
   if (error) return serverError(error.message)
@@ -40,7 +40,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data, error } = await adminClient
     .from('crm_files')
-    .select('id, label, url, created_at')
+    .select('id, label, url, note, created_at')
     .eq('customer_id', id)
     .order('created_at', { ascending: false })
 

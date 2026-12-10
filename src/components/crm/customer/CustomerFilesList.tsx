@@ -1,16 +1,39 @@
-type FileItem = { id: string; label: string; url: string; created_at: string }
+'use client'
+
+import { useState } from 'react'
+
+type FileItem = { id: string; label: string; url: string; note?: string | null; created_at: string }
 
 export function CustomerFilesList({
   files,
   onAddClick,
   onDelete,
+  onSaveNote,
   deletingFileId,
 }: {
   files: FileItem[]
   onAddClick: () => void
   onDelete: (fileId: string) => void
+  /** Resolves true when saved. */
+  onSaveNote: (fileId: string, note: string) => Promise<boolean>
   deletingFileId: string | null
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function startEdit(f: FileItem) {
+    setEditingId(f.id)
+    setDraft(f.note ?? '')
+  }
+
+  async function save(fileId: string) {
+    setSaving(true)
+    try {
+      if (await onSaveNote(fileId, draft)) setEditingId(null)
+    } finally { setSaving(false) }
+  }
+
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
       <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
@@ -44,18 +67,46 @@ export function CustomerFilesList({
                   d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
                 />
               </svg>
-              <a
-                href={f.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 text-sm text-purple-700 hover:underline truncate"
-              >
-                {f.label}
-              </a>
+              <div className="flex-1 min-w-0">
+                <a
+                  href={f.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-sm text-purple-700 hover:underline truncate"
+                >
+                  {f.label}
+                </a>
+                {editingId === f.id ? (
+                  <div className="mt-1.5">
+                    <textarea
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null) }}
+                      rows={3}
+                      autoFocus
+                      placeholder="Add a note"
+                      className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                    <div className="mt-1 flex gap-3 text-xs">
+                      <button onClick={() => save(f.id)} disabled={saving} className="font-medium text-purple-700 hover:text-purple-900 disabled:opacity-50">
+                        {saving ? 'Saving…' : 'Save'}
+                      </button>
+                      <button onClick={() => setEditingId(null)} className="text-slate-500 hover:text-slate-700">Cancel</button>
+                    </div>
+                  </div>
+                ) : f.note ? (
+                  <p className="mt-0.5 text-xs text-slate-500 whitespace-pre-wrap">
+                    {f.note}{' '}
+                    <button onClick={() => startEdit(f)} className="text-purple-700 hover:underline">Edit</button>
+                  </p>
+                ) : (
+                  <button onClick={() => startEdit(f)} className="mt-0.5 text-xs text-slate-400 hover:text-purple-700">+ Add note</button>
+                )}
+              </div>
               <button
                 onClick={() => onDelete(f.id)}
                 disabled={deletingFileId === f.id}
-                className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50 flex-shrink-0"
+                className={`${editingId === f.id ? 'hidden ' : ''}opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50 flex-shrink-0`}
                 title="Remove file"
               >
                 {deletingFileId === f.id

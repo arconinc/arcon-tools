@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
 import { uploadAttachment } from '@/lib/crm/upload-attachment'
 
-export type AttachedFile = { id: string; label: string; url: string; created_at: string }
+export type AttachedFile = { id: string; label: string; url: string; note?: string | null; created_at: string }
 
 /** Attach-file modal shared by the customer and supplier Related tabs. */
 export function AttachFileModal({
@@ -13,6 +13,7 @@ export function AttachFileModal({
   uploadUrl,
   onAttached,
   uploadEndpoint,
+  withNote,
 }: {
   open: boolean
   onClose: () => void
@@ -21,8 +22,11 @@ export function AttachFileModal({
   onAttached: (file: AttachedFile) => void
   /** Overrides where the file bytes go, e.g. a private bucket. */
   uploadEndpoint?: string
+  /** Show an optional note field (the endpoint must accept `note`). */
+  withNote?: boolean
 }) {
   const [label, setLabel] = useState('')
+  const [note, setNote] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -33,6 +37,7 @@ export function AttachFileModal({
 
   function close() {
     setLabel('')
+    setNote('')
     setFile(null)
     setError(null)
     onClose()
@@ -50,7 +55,7 @@ export function AttachFileModal({
       const saveRes = await fetch(uploadUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: label.trim(), url: uploaded.url }),
+        body: JSON.stringify({ label: label.trim(), url: uploaded.url, ...(withNote ? { note } : {}) }),
       })
       const saveData = await saveRes.json()
       if (!saveRes.ok) { setError(saveData.error ?? 'Save failed'); return }
@@ -99,6 +104,18 @@ export function AttachFileModal({
             />
             <p className="mt-1 text-xs text-slate-400">Max 10MB</p>
           </div>
+          {withNote && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Note <span className="text-slate-400 font-normal">(optional)</span></label>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                placeholder="Anything worth knowing about this file"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+          )}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={close} className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800">
