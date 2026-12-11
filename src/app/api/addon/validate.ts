@@ -5,6 +5,8 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+
 export interface NewContactInput { first_name: string; last_name: string; email: string | null }
 
 /** A contact needs both names; returns null when either is blank. */
@@ -15,10 +17,12 @@ export function parseContactFields(raw: any): NewContactInput | null {
   return { first_name, last_name, email: str(raw?.email) || null }
 }
 
-export function parseNewCustomer(body: any): Parsed<{ name: string; assigned_to: string | null; contact: NewContactInput | null }> {
+export function parseNewCustomer(body: any): Parsed<{ name: string; assigned_to: string | null; contact: NewContactInput | null; force: boolean }> {
   const name = str(body?.name)
   if (!name) return { ok: false, error: 'Company name is required' }
-  return { ok: true, value: { name, assigned_to: str(body?.assigned_to) || null, contact: parseContactFields(body?.contact) } }
+  const contactEmail = str(body?.contact?.email)
+  if (contactEmail && !isEmail(contactEmail)) return { ok: false, error: 'Contact email is not a valid address' }
+  return { ok: true, value: { name, assigned_to: str(body?.assigned_to) || null, contact: parseContactFields(body?.contact), force: body?.force === true } }
 }
 
 export function parseNewContact(body: any): Parsed<NewContactInput & { customer_id: string }> {
@@ -26,6 +30,7 @@ export function parseNewContact(body: any): Parsed<NewContactInput & { customer_
   if (!customer_id) return { ok: false, error: 'Customer is required' }
   const contact = parseContactFields(body)
   if (!contact) return { ok: false, error: 'First name and last name are required' }
+  if (contact.email && !isEmail(contact.email)) return { ok: false, error: 'Email is not a valid address' }
   return { ok: true, value: { customer_id, ...contact } }
 }
 
@@ -70,8 +75,16 @@ export function normalizeEmails(list: unknown): string[] {
   const out = new Set<string>()
   for (const x of list) {
     const e = typeof x === 'string' ? x.trim().toLowerCase() : ''
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) out.add(e)
+    if (isEmail(e)) out.add(e)
     if (out.size >= 10) break
   }
   return [...out]
+}
+
+export interface TaskIdentity { description: string | null; customer_id: string | null; contact_id: string | null }
+
+/** True when two task requests are the same save repeated (same text and same links), not just the same title. */
+export function sameTask(a: TaskIdentity, b: TaskIdentity): boolean {
+  const d = (x: string | null) => (x ?? '').trim()
+  return d(a.description) === d(b.description) && (a.customer_id ?? null) === (b.customer_id ?? null) && (a.contact_id ?? null) === (b.contact_id ?? null)
 }

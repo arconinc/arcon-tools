@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseNewCustomer, parseNewContact, parseNewOpportunity, parseOpportunityValue, ilikeExact, normalizeEmails } from './validate'
+import { parseNewCustomer, parseNewContact, parseNewOpportunity, parseOpportunityValue, ilikeExact, normalizeEmails, isEmail, sameTask } from './validate'
 
 describe('parseNewCustomer', () => {
   it('requires a company name', () => {
@@ -55,5 +55,41 @@ describe('normalizeEmails', () => {
     expect(normalizeEmails([' A@x.com', 'a@x.com', 'nope', 5, 'b@y.org'])).toEqual(['a@x.com', 'b@y.org'])
     expect(normalizeEmails(Array.from({ length: 20 }, (_, i) => `u${i}@x.com`))).toHaveLength(10)
     expect(normalizeEmails('a@x.com')).toEqual([])
+  })
+})
+
+describe('email validation', () => {
+  it('isEmail accepts addresses and rejects typos', () => {
+    expect(isEmail('bob@acme.com')).toBe(true)
+    expect(isEmail('bob@acme')).toBe(false)
+    expect(isEmail('bob acme.com')).toBe(false)
+  })
+  it('customer and contact parsers reject a bad email', () => {
+    expect(parseNewCustomer({ name: 'Acme', contact: { first_name: 'A', last_name: 'B', email: 'bob@acme' } }).ok).toBe(false)
+    expect(parseNewContact({ customer_id: 'c', first_name: 'A', last_name: 'B', email: 'nope' }).ok).toBe(false)
+    expect(parseNewContact({ customer_id: 'c', first_name: 'A', last_name: 'B', email: '' }).ok).toBe(true)
+  })
+})
+
+describe('parseNewCustomer force', () => {
+  it('only an explicit true skips the duplicate check', () => {
+    const f = (force: unknown) => { const r = parseNewCustomer({ name: 'A', force }); return r.ok && r.value.force }
+    expect(f(true)).toBe(true)
+    expect(f('true')).toBe(false)
+    expect(f(undefined)).toBe(false)
+  })
+})
+
+describe('sameTask', () => {
+  const base = { description: 'From: a\nthread 1', customer_id: 'c1', contact_id: null }
+  it('matches a repeat of the same save', () => {
+    expect(sameTask(base, { ...base, description: ' From: a\nthread 1 ' })).toBe(true)
+  })
+  it('a reply with the same subject but different text is a new task', () => {
+    expect(sameTask(base, { ...base, description: 'From: a\nthread 2' })).toBe(false)
+  })
+  it('same title for a different customer is a new task', () => {
+    expect(sameTask(base, { ...base, customer_id: 'c2' })).toBe(false)
+    expect(sameTask({ ...base, description: null }, { ...base, description: '' })).toBe(true)
   })
 })

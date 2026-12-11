@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     .from('crm_opportunities').select('id, name')
     .eq('customer_id', b.customer_id).eq('created_by', addonUser.id).ilike('name', ilikeExact(b.name)).gte('created_at', since)
     .limit(1).maybeSingle()
-  if (recent) return NextResponse.json({ opportunity: recent }, { status: 200 })
+  if (recent) return NextResponse.json({ opportunity: recent, duplicate: true }, { status: 200 })
 
   const { data, error } = await admin
     .from('crm_opportunities')

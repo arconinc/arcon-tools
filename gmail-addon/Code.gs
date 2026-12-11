@@ -302,7 +302,7 @@ function buildPeopleSection(people, ctx) {
       .setText(p.name || p.email)
       .setWrapText(true);
     if (p.name) row.setBottomLabel(p.email);
-    if (m.customer) {
+    if (m.customer && m.contact) { // link and button never share a row
       row.setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/sales/customers/' + m.customer.id));
     }
     if (!lookupFailed && !m.contact) {
@@ -311,7 +311,7 @@ function buildPeopleSection(people, ctx) {
           .setText('Add New')
           .setOnClickAction(
             CardService.newAction().setFunctionName('showAddPersonForm')
-              .setParameters(ctxParams(ctx, { pName: p.name, pEmail: p.email, pCompany: m.customer ? m.customer.name : '' }))
+              .setParameters(ctxParams(ctx, { pName: p.name, pEmail: p.email, pCompany: m.customer ? m.customer.name : '', pCustomerId: m.customer ? m.customer.id : '' }))
           )
       );
     }
@@ -324,7 +324,10 @@ function buildPeopleSection(people, ctx) {
 function showAddPersonForm(e) {
   var p = e.commonEventObject.parameters || {};
   var name = splitName(p.pName);
-  return pushAddPerson(ctxFromParams(p), { first: name.first, last: name.last, email: p.pEmail || '', company: p.pCompany || '' }, null, false);
+  return pushAddPerson(ctxFromParams(p), {
+    first: name.first, last: name.last, email: p.pEmail || '', company: p.pCompany || '',
+    customerId: p.pCustomerId || '', knownCompany: p.pCompany || ''
+  }, null, false);
 }
 
 /**
@@ -332,7 +335,8 @@ function showAddPersonForm(e) {
  * company wasn't an exact match. `replace` re-renders in place instead of pushing.
  */
 function pushAddPerson(ctx, person, results, replace) {
-  var extra = { pEmail: person.email };
+  // customerId/knownCompany: the customer this person's domain already matched (valid while Company is unchanged)
+  var extra = { pEmail: person.email, pCustomerId: person.customerId || '', pCompany: person.knownCompany || '' };
   var section = CardService.newCardSection().setHeader('Add to The Arc')
     .addWidget(CardService.newTextInput().setTitle('First Name').setFieldName('p_first').setValue(person.first).setHint('Required'))
     .addWidget(CardService.newTextInput().setTitle('Last Name').setFieldName('p_last').setValue(person.last).setHint('Required'))
@@ -388,17 +392,24 @@ function personFromForm(e) {
   };
 }
 
-/** "Add" pressed: exact company match → add there; similar names → ask; nothing → create the company. */
+/** "Add" pressed: known/exact company → add there; similar names → ask; nothing → create the company. */
 function handleAddPerson(e) {
-  var ctx = ctxFromParams(e.commonEventObject.parameters || {});
+  var p = e.commonEventObject.parameters || {};
+  var ctx = ctxFromParams(p);
   var person = personFromForm(e);
+  person.customerId = p.pCustomerId || '';
+  person.knownCompany = p.pCompany || '';
   if (!person.first || !person.last) return notify('First and last name are required.');
   if (!person.company) return notify('Company is required.');
 
   try {
-    var found = arcApiGet('/api/addon/customers?q=' + encodeURIComponent(person.company)).customers || [];
-    var exact = found.filter(function(c) { return c.name.toLowerCase() === person.company.toLowerCase(); })[0];
+    // The row was already matched to a customer and the company wasn't changed: use that id directly.
+    if (person.customerId && person.company.toLowerCase() === person.knownCompany.toLowerCase()) {
+      return addPersonTo(ctx, person, person.customerId);
+    }
+    var exact = (arcApiGet('/api/addon/customers?exact=' + encodeURIComponent(person.company)).customers || [])[0];
     if (exact) return addPersonTo(ctx, person, exact.id);
+    var found = arcApiGet('/api/addon/customers?q=' + encodeURIComponent(person.company)).customers || [];
     if (found.length) return pushAddPerson(ctx, person, found, true);
     return addPersonTo(ctx, person, null);
   } catch (err) {
@@ -842,30 +853,63 @@ function buildTaskForm(state) {
 function showNewCustomerForm(e) {
   var state = stateFromEvent(e);
   var name  = splitName(state.senderName);
+  return buildNewCustomerResponse(state, { name: '', owner: '', first: name.first, last: name.last, email: state.senderEmail }, null);
+}
 
+/** Renders the new customer form with `f` in the fields; `dupe` ({id, name}) adds the "already exists" choices. */
+function buildNewCustomerResponse(state, f, dupe) {
   var owners = [], currentUserId = '';
   try {
     var ud = arcApiGet('/api/addon/users');
     owners = ud.users || [];
     currentUserId = ud.currentUserId || '';
   } catch (err) { /* dropdown falls back to "me" */ }
+  var ownerSel = f.owner || currentUserId;
   var ownerDropdown = CardService.newSelectionInput()
     .setType(CardService.SelectionInputType.DROPDOWN)
     .setTitle('Sales Consultant')
     .setFieldName('cust_owner');
-  owners.forEach(function(u) { ownerDropdown.addItem(u.display_name, u.id, u.id === currentUserId); });
+  owners.forEach(function(u) { ownerDropdown.addItem(u.display_name, u.id, u.id === ownerSel); });
   if (owners.length === 0) ownerDropdown.addItem('(me)', '', true);
 
   var section = CardService.newCardSection().setHeader('New Customer')
-    .addWidget(CardService.newTextInput().setTitle('Company Name').setFieldName('cust_name').setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Company Name').setFieldName('cust_name').setValue(f.name).setHint('Required'))
     .addWidget(ownerDropdown)
-    .addWidget(CardService.newTextInput().setTitle('Contact First Name').setFieldName('c_first').setValue(name.first))
-    .addWidget(CardService.newTextInput().setTitle('Contact Last Name').setFieldName('c_last').setValue(name.last))
-    .addWidget(CardService.newTextInput().setTitle('Contact Email').setFieldName('c_email').setValue(state.senderEmail))
+    .addWidget(CardService.newTextInput().setTitle('Contact First Name').setFieldName('c_first').setValue(f.first))
+    .addWidget(CardService.newTextInput().setTitle('Contact Last Name').setFieldName('c_last').setValue(f.last))
+    .addWidget(CardService.newTextInput().setTitle('Contact Email').setFieldName('c_email').setValue(f.email))
     .addWidget(CardService.newTextParagraph().setText(
       '<font color="#666"><i>The contact is added only when both first and last name are filled in.</i></font>'));
 
-  return subFormResponse('New Customer', section, 'handleCreateCustomer', '✓ Create Customer', state);
+  var dupeSection = null;
+  if (dupe) {
+    var useParams = subParams(state); useParams.useId = dupe.id; useParams.useName = dupe.name;
+    var forceParams = subParams(state); forceParams.force = '1';
+    dupeSection = CardService.newCardSection().setHeader('Already in The Arc')
+      .addWidget(CardService.newTextParagraph().setText('A customer named <b>' + escapeHtml(dupe.name) + '</b> already exists. Is it the same company?'))
+      .addWidget(
+        CardService.newTextButton().setText('Use existing "' + dupe.name + '"')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleUseExistingCustomer').setParameters(useParams)))
+      .addWidget(
+        CardService.newTextButton().setText('No, create a separate company')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleCreateCustomer').setParameters(forceParams)));
+  }
+
+  return subFormResponse('New Customer', section, 'handleCreateCustomer', '✓ Create Customer', state, dupeSection);
+}
+
+/** Links the already-existing customer to the task/opportunity form instead of creating a duplicate. */
+function handleUseExistingCustomer(e) {
+  var p = e.commonEventObject.parameters || {};
+  var state = stateFromEvent(e);
+  state.customerId   = p.useId   || '';
+  state.customerName = p.useName || '';
+  state.contactId = '';
+  state.contactName = '';
+  return CardService.newActionResponseBuilder()
+    .setNotification(CardService.newNotification().setText('Linked to the existing customer.'))
+    .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
+    .build();
 }
 
 /** "New contact" button: adds a contact to the linked customer, prefilled from the sender. */
@@ -882,7 +926,7 @@ function showNewContactForm(e) {
 }
 
 /** Shared card for the new customer / new contact forms (replaces the task form; Cancel restores it). */
-function subFormResponse(title, section, submitFn, submitLabel, state) {
+function subFormResponse(title, section, submitFn, submitLabel, state, extraSection) {
   var buttons = CardService.newButtonSet()
     .addButton(
       CardService.newTextButton()
@@ -899,9 +943,9 @@ function subFormResponse(title, section, submitFn, submitLabel, state) {
   var card = CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader().setTitle(title).setSubtitle('The Arc — Arcon Tools')
       .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
-    .addSection(section)
-    .addSection(CardService.newCardSection().addWidget(buttons))
-    .build();
+    .addSection(section);
+  if (extraSection) card.addSection(extraSection);
+  card = card.addSection(CardService.newCardSection().addWidget(buttons)).build();
 
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().updateCard(card))
@@ -918,19 +962,23 @@ function handleCancelSubForm(e) {
 /** Creates the customer (and contact), then returns to the form with them linked. */
 function handleCreateCustomer(e) {
   var fi    = e.commonEventObject.formInputs || {};
+  var p     = e.commonEventObject.parameters || {};
   var state = stateFromEvent(e);
-  var name  = getFormValue(fi, 'cust_name').trim();
-  if (!name) return notify('Company name is required.');
+  var f = {
+    name:  getFormValue(fi, 'cust_name').trim(),
+    owner: getFormValue(fi, 'cust_owner'),
+    first: getFormValue(fi, 'c_first').trim(),
+    last:  getFormValue(fi, 'c_last').trim(),
+    email: getFormValue(fi, 'c_email').trim()
+  };
+  if (!f.name) return notify('Company name is required.');
 
   try {
     var result = arcApiPost('/api/addon/customers', {
-      name: name,
-      assigned_to: getFormValue(fi, 'cust_owner') || null,
-      contact: {
-        first_name: getFormValue(fi, 'c_first'),
-        last_name:  getFormValue(fi, 'c_last'),
-        email:      getFormValue(fi, 'c_email')
-      }
+      name: f.name,
+      assigned_to: f.owner || null,
+      force: p.force === '1',
+      contact: { first_name: f.first, last_name: f.last, email: f.email }
     });
     state.customerId   = result.customer.id;
     state.customerName = result.customer.name;
@@ -941,6 +989,8 @@ function handleCreateCustomer(e) {
       .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
       .build();
   } catch (err) {
+    // Same-name customer: let the user link the existing one or confirm it's a different company.
+    if (err.status === 409 && err.body && err.body.customer) return buildNewCustomerResponse(state, f, err.body.customer);
     return notify(err.message);
   }
 }
@@ -995,7 +1045,7 @@ function handleCreateOpportunity(e) {
       .setHeader(CardService.newCardHeader().setTitle('Opportunity Created!').setSubtitle('The Arc — Arcon Tools')
         .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
       .addSection(CardService.newCardSection().addWidget(
-        CardService.newDecoratedText().setTopLabel('✓ Opportunity Created').setText(result.opportunity.name).setWrapText(true)))
+        CardService.newDecoratedText().setTopLabel(result.duplicate ? '✓ Already created a moment ago' : '✓ Opportunity Created').setText(result.opportunity.name).setWrapText(true)))
       .addSection(CardService.newCardSection().addWidget(
         CardService.newButtonSet()
           .addButton(
@@ -1079,7 +1129,7 @@ function handleCreateTask(e) {
     var result = arcApiPost('/api/addon/tasks', payload);
     var task   = result.task;
 
-    var successCard = buildTaskSuccessCard(task, createOpp ? '✓ Task and Opportunity Created' : '✓ Task Created Successfully', params);
+    var successCard = buildTaskSuccessCard(task, result.duplicate ? '✓ Already saved a moment ago' : (createOpp ? '✓ Task and Opportunity Created' : '✓ Task Created Successfully'), params);
 
     return CardService.newActionResponseBuilder()
       .setNavigation(CardService.newNavigation().pushCard(successCard))
@@ -1200,7 +1250,7 @@ function handleQuickSave(e) {
     var linked = customerId ? ' and linked to the customer' : '';
     return CardService.newActionResponseBuilder()
       .setNavigation(CardService.newNavigation().pushCard(
-        buildTaskSuccessCard(result.task, '⚡ Saved as a task' + linked, p)))
+        buildTaskSuccessCard(result.task, result.duplicate ? '⚡ Already saved a moment ago' : '⚡ Saved as a task' + linked, p)))
       .build();
   } catch (err) {
     return notify(err.message);
@@ -1275,18 +1325,25 @@ function arcApiPost(path, payload) {
   return JSON.parse(response.getContentText());
 }
 
-/** Throws on a non-2xx response, using the API's own message (e.g. "already exists") when it sent one. */
+/** Throws on a non-2xx response, with `status` and parsed `body` attached and the API's own message when it sent one. */
 function throwIfError(response) {
   var code = response.getResponseCode();
   if (code >= 200 && code < 300) return;
   var text = response.getContentText();
-  var msg = '';
-  try { msg = JSON.parse(text).error || ''; } catch (err) { /* not JSON */ }
+  var body = null;
+  try { body = JSON.parse(text); } catch (err) { /* not JSON */ }
+  var message;
   if (code === 401) {
-    throw new Error('Not authorized (401) as ' + (Session.getActiveUser().getEmail() || 'unknown') +
-      '. That must be an active Arc user, and ADDON_OAUTH_CLIENT_ID in Vercel must match logAudience.');
+    var who = Session.getActiveUser().getEmail() || 'this account';
+    Logger.log('401 for ' + who + '. Check the user is active in The Arc and ADDON_OAUTH_CLIENT_ID in Vercel matches logAudience.');
+    message = 'Not authorized as ' + who + '. Ask an admin to check your Arc account.';
+  } else {
+    message = (body && body.error) || ('Arc API error (' + code + '): ' + text);
   }
-  throw new Error(msg || 'Arc API error (' + code + '): ' + text);
+  var error = new Error(message);
+  error.status = code;
+  error.body = body;
+  throw error;
 }
 
 

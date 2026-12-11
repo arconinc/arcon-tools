@@ -11,7 +11,7 @@ A Gmail Add-On that lets Arcon team members create CRM tasks in The Arc directly
 - **Create Opportunity from Email** — standalone form (name and customer required, same as The Arc): User Responsible (defaults to you), category, value, description. A task can also create an opportunity for the linked customer.
 - **New customer from Email** — when no customer matches, "New customer" creates the company (name required) and, if first and last name are filled in, a contact. The sender's business domain is saved to the customer so future emails match. The new customer is linked to the form for you.
 - **New contact from Email** — when a customer is linked but the sender isn't one of its contacts, "New contact" adds them (first and last name required).
-- **Duplicate guards** — a customer with the same name, or a contact with the same email, is not created twice; the add-on says it already exists.
+- **Duplicate guards** — a customer with the same name is refused unless you confirm it's a different company (the add-on offers "Use existing" or "create a separate company"). A contact whose email already exists is not duplicated. Saving the same task or opportunity twice within 2 minutes returns the first one ("Already saved a moment ago"); a different email with the same subject still creates a new task.
 
 ## Architecture
 
@@ -262,7 +262,7 @@ function showEmailReportForm(e) {
 4. Try an action (e.g., "Create CRM Task")
 5. Check for error messages
 6. Common issues:
-   - **"Arc API error (401)"** — `ADDON_OAUTH_CLIENT_ID` missing/wrong in Vercel (run `logAudience` and compare), or the user's Google email isn't an active user in The Arc
+   - **"Not authorized as <email>"** (401) — the user's Google email isn't an active user in The Arc, or `ADDON_OAUTH_CLIENT_ID` is missing/wrong in Vercel (run `logAudience` and compare). The Apps Script execution log has the same hint.
    - **"Could not obtain identity token"** — add-on not authorized; check the `openid` and `userinfo.email` scopes
 
 ### Reset authorization

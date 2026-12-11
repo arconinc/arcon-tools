@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
 import { requireAddonUser } from '../auth'
-import { ilikeExact } from '../validate'
+import { ilikeExact, sameTask } from '../validate'
 
 // POST /api/addon/tasks
 // Creates a CRM task on behalf of the authenticated Gmail Add-On user.
@@ -57,14 +57,17 @@ export async function POST(req: NextRequest) {
     opportunityId = opp.id
   }
 
-  // Double-tap guard: the same title from the same user within 2 minutes returns the task already made.
+  // Double-tap guard: the same save (title, text and links) from the same user within 2 minutes returns
+  // the task already made, flagged `duplicate`. A different email with the same subject still creates a task.
   if (!opportunityId) {
     const since = new Date(Date.now() - 2 * 60 * 1000).toISOString()
     const { data: recent } = await adminClient
-      .from('crm_tasks').select('id, title')
+      .from('crm_tasks').select('id, title, description, customer_id, contact_id')
       .eq('created_by', addonUser.id).ilike('title', ilikeExact(title.trim())).gte('created_at', since)
-      .limit(1).maybeSingle()
-    if (recent) return NextResponse.json({ task: recent, opportunity_id: null }, { status: 200 })
+      .limit(5)
+    const incoming = { description: description ?? null, customer_id: customer_id ?? null, contact_id: customer_id ? null : (contact_id ?? null) }
+    const repeat = (recent ?? []).find((t) => sameTask(t, incoming))
+    if (repeat) return NextResponse.json({ task: { id: repeat.id, title: repeat.title }, opportunity_id: null, duplicate: true }, { status: 200 })
   }
 
   const { data, error } = await adminClient

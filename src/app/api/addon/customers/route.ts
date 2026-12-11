@@ -11,7 +11,16 @@ export async function GET(req: NextRequest) {
   if (!addonUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // strip PostgREST/ILIKE metacharacters so user text can't alter the filter
-  const q = (new URL(req.url).searchParams.get('q') ?? '').replace(/[%_,()*\\]/g, ' ').trim()
+  const params = new URL(req.url).searchParams
+  // ?exact=Name returns the customer(s) whose name is exactly that (case-insensitive), no 8-row cap issues.
+  const exact = (params.get('exact') ?? '').trim()
+  if (exact) {
+    const { data, error } = await createAdminClient()
+      .from('crm_customers').select('id, name').is('deleted_at', null).ilike('name', ilikeExact(exact)).limit(2)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ customers: data ?? [] })
+  }
+  const q = (params.get('q') ?? '').replace(/[%_,()*\\]/g, ' ').trim()
   if (q.length < 2) return NextResponse.json({ customers: [] })
 
   const { data, error } = await createAdminClient()
@@ -36,11 +45,12 @@ export async function POST(req: NextRequest) {
 
   const parsed = parseNewCustomer(await req.json().catch(() => null))
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-  const { name, assigned_to, contact } = parsed.value
+  const { name, assigned_to, contact, force } = parsed.value
 
   const admin = createAdminClient()
 
-  const { data: dup } = await admin
+  // A same-name customer is refused unless the user confirmed (force) that it is a different company.
+  const { data: dup } = force ? { data: null } : await admin
     .from('crm_customers').select('id, name').is('deleted_at', null).ilike('name', ilikeExact(name)).limit(1).maybeSingle()
   if (dup) return NextResponse.json({ error: `A customer named "${dup.name}" already exists. Search for it and link it.`, customer: dup }, { status: 409 })
 
