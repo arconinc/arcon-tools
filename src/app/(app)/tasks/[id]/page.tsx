@@ -493,7 +493,7 @@ export default function TaskDetailPage() {
                 {editingField !== 'assigned_to' && (
                   <button type="button" onClick={() => setEditingField('assigned_to')}
                     className="flex-shrink-0 p-1 text-slate-300 hover:text-purple-600 opacity-0 group-hover:opacity-100 transition-opacity rounded"
-                    aria-label="Edit assignee">
+                    aria-label="Edit assigned to">
                     <PencilIcon />
                   </button>
                 )}

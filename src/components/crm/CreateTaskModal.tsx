@@ -730,6 +730,7 @@ export function TaskFormModal({
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
               <h3 className="text-base font-semibold text-slate-900">Details</h3>
 
+              {mode === 'edit' && (
               <div data-dd className="relative">
                 <span className="block text-xs font-semibold text-slate-600 mb-1.5">Status</span>
                 <button
@@ -763,9 +764,10 @@ export function TaskFormModal({
                   </div>
                 )}
               </div>
+              )}
 
               <div>
-                <span className="block text-xs font-semibold text-slate-600 mb-1.5">Assignee</span>
+                <span className="block text-xs font-semibold text-slate-600 mb-1.5">Assigned To</span>
                 <AssignToControl
                   variant="field"
                   teamId={form.team_id || null}

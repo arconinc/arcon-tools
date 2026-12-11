@@ -802,8 +802,8 @@ function TaskBoardInner({ defaultTeamKey, defaultAssignee = 'all' }: TaskBoardPr
                 setPage(1)
               }
             }}
-            placeholder="All assignees"
-            label="Filter by assignee"
+            placeholder="All Assigned To"
+            label="Filter by Assigned To"
             dropdownWidth={300}
             topActions={currentUser ? (close) => (
               <button
