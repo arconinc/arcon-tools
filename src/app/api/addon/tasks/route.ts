@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { OPPORTUNITY_OWNERS_GROUP_KEY } from '@/lib/groups/constants'
 import { requireAddonUser } from '../auth'
+import { ilikeExact } from '../validate'
 
 // POST /api/addon/tasks
 // Creates a CRM task on behalf of the authenticated Gmail Add-On user.
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
         customer_id,
         contact_id: contact_id ?? null,
         assigned_to: ownerId,
+        responsible_user_id: ownerId, // so it shows under Responsible on the pipeline, like web-created ones
         category: opportunity.category || null,
         value: opportunity.value ?? null,
         status: 'open',
@@ -53,6 +55,16 @@ export async function POST(req: NextRequest) {
       .single()
     if (oppErr) return NextResponse.json({ error: oppErr.message }, { status: 500 })
     opportunityId = opp.id
+  }
+
+  // Double-tap guard: the same title from the same user within 2 minutes returns the task already made.
+  if (!opportunityId) {
+    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString()
+    const { data: recent } = await adminClient
+      .from('crm_tasks').select('id, title')
+      .eq('created_by', addonUser.id).ilike('title', ilikeExact(title.trim())).gte('created_at', since)
+      .limit(1).maybeSingle()
+    if (recent) return NextResponse.json({ task: recent, opportunity_id: null }, { status: 200 })
   }
 
   const { data, error } = await adminClient

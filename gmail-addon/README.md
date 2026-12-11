@@ -4,10 +4,14 @@ A Gmail Add-On that lets Arcon team members create CRM tasks in The Arc directly
 
 ## Features
 
+- **Quick Save as Task** — one tap on an open email creates a task with the form's defaults (yours, medium priority, due in 3 business days, linked to the matched customer and contact). Use *Create Task (edit first)* to change anything.
 - **Create CRM Task from Email** — opens a form pre-filled with the email subject, sender, body snippet, and a link back to the Gmail thread. Defaults to assigning the task to yourself with "To Do General" category, medium priority, and a due date 3 business days out.
+- **People in this thread** — lists everyone on the email (From, To, Cc) except you and colleagues on your own company domain. Each person shows as a CRM contact (with their customer), a customer match by domain, or "Not in The Arc" with an **Add New** button. Add New takes first and last name, email and a company: an exact customer match gets the contact, similar names are offered as choices, and a new name creates the company.
 - **Sender lookup** — the sender is matched to a CRM contact (exact email) or customer (email domain) and linked automatically. You can also search for a customer by name, or unlink.
 - **Create Opportunity from Email** — standalone form (name and customer required, same as The Arc): User Responsible (defaults to you), category, value, description. A task can also create an opportunity for the linked customer.
 - **New customer from Email** — when no customer matches, "New customer" creates the company (name required) and, if first and last name are filled in, a contact. The sender's business domain is saved to the customer so future emails match. The new customer is linked to the form for you.
+- **New contact from Email** — when a customer is linked but the sender isn't one of its contacts, "New contact" adds them (first and last name required).
+- **Duplicate guards** — a customer with the same name, or a contact with the same email, is not created twice; the add-on says it already exists.
 
 ## Architecture
 
@@ -278,6 +282,8 @@ function showEmailReportForm(e) {
 | `src/app/api/addon/google-id-token.ts` | ID token verification (tokeninfo + audience check) |
 | `src/app/api/addon/users/route.ts` | `GET /api/addon/users` |
 | `src/app/api/addon/tasks/route.ts` | `POST /api/addon/tasks` (optionally creates an opportunity) |
-| `src/app/api/addon/lookup/route.ts` | `GET /api/addon/lookup?email=` sender → contact/customer |
+| `src/app/api/addon/lookup/route.ts` | `GET /api/addon/lookup?email=` sender → contact/customer; `POST` (`{ emails }`) does it for up to 10 people |
 | `src/app/api/addon/customers/route.ts` | `GET /api/addon/customers?q=` customer name search; `POST` creates a customer (+ contact) |
 | `src/app/api/addon/opportunities/route.ts` | `POST /api/addon/opportunities` standalone opportunity |
+| `src/app/api/addon/contacts/route.ts` | `POST /api/addon/contacts` adds a contact to an existing customer |
+| `src/app/api/addon/validate.ts` | Request-body validation for the create routes (tested) |

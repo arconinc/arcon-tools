@@ -6,6 +6,9 @@
 
 var ARC_BASE_URL = 'https://thearc.arconinc.com';
 
+/** Consumer mail domains: never treated as "your company" when hiding colleagues from the people list. */
+var FREE_MAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'aol.com', 'msn.com', 'me.com', 'proton.me', 'protonmail.com'];
+
 /**
  * Priority options — must match CrmTaskPriority in src/types/index.ts
  */

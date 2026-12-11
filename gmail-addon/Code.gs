@@ -10,6 +10,9 @@
  *   handleCreateTask(e)    — submits the form to create a task
  *   handleCreateOpportunity(e) — submits the form to create an opportunity
  *   showNewCustomerForm(e) / handleCreateCustomer(e) — create a customer + contact from the email
+ *   showNewContactForm(e) / handleCreateContact(e)   — add a contact to the linked customer
+ *   showAddPersonForm(e) / handleAddPerson(e)        — "Add New" on a person in the thread list
+ *   handleQuickSave(e)     — one-tap task from the email with default values
  *   handleBack(e)          — returns to the home card
  *
  * To add a new Gmail action in the future:
@@ -33,6 +36,7 @@ function buildAddOn(e) {
   var senderEmail = '';
   var bodySnippet = '';
   var threadUrl   = '';
+  var people      = [];
 
   if (accessToken && messageId) {
     GmailApp.setCurrentMessageAccessToken(accessToken);
@@ -40,21 +44,24 @@ function buildAddOn(e) {
       var message = GmailApp.getMessageById(messageId);
       subject     = message.getSubject()  || '';
       bodySnippet = message.getPlainBody().substring(0, 300).trim();
-      var rawFrom = message.getFrom(); // "Name <email>" or just "email"
-      var match   = rawFrom.match(/^(.*?)\s*<(.+?)>\s*$/);
-      if (match) {
-        senderName  = match[1].trim().replace(/^"|"$/g, '');
-        senderEmail = match[2].trim();
-      } else {
-        senderEmail = rawFrom.trim();
-      }
+      var from = parseAddress(message.getFrom()); // "Name <email>" or just "email"
+      senderName  = from.name;
+      senderEmail = from.email;
       threadUrl = 'https://mail.google.com/mail/u/0/#inbox/' + message.getThread().getId();
+
+      var self = (Session.getActiveUser().getEmail() || '').toLowerCase();
+      people = threadPeople(message, self);
+      // Viewing a sent email: the useful "sender" is the first other person, not yourself.
+      if (self && senderEmail.toLowerCase() === self && people.length) {
+        senderName  = people[0].name;
+        senderEmail = people[0].email;
+      }
     } catch (err) {
       // Graceful fallback if message read fails
     }
   }
 
-  return [buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)];
+  return [buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people)];
 }
 
 /**
@@ -75,8 +82,9 @@ function buildHomePage(e) {
  * @param {string} senderEmail Sender email address
  * @param {string} bodySnippet First 300 chars of email body
  * @param {string} threadUrl   Direct link to this Gmail thread
+ * @param {Array}  people      [{name, email}] everyone on the thread except you and your colleagues
  */
-function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl) {
+function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people) {
   var hasEmail = subject !== '';
 
   var card = CardService.newCardBuilder();
@@ -90,28 +98,24 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
       .setImageStyle(CardService.ImageStyle.SQUARE)
   );
 
-  // ── Email Context Section ─────────────────────────────────────────────────
+  // ── Email header (like a message preview: who it's from, what it's about) ──
   if (hasEmail) {
-    var emailSection = CardService.newCardSection()
-      .setHeader('Email Context');
-
-    emailSection.addWidget(
-      CardService.newDecoratedText()
-        .setTopLabel('Subject')
-        .setText(subject || '(no subject)')
-        .setWrapText(true)
-    );
-
-    if (senderName || senderEmail) {
-      emailSection.addWidget(
+    card.addSection(
+      CardService.newCardSection().addWidget(
         CardService.newDecoratedText()
-          .setTopLabel('From')
-          .setText((senderName ? senderName + ' — ' : '') + senderEmail)
+          .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.EMAIL))
+          .setText('<b>' + (senderName ? 'Email From ' + escapeHtml(senderName) : 'Email From ' + escapeHtml(senderEmail)) + '</b>')
+          .setBottomLabel(subject || '(no subject)')
           .setWrapText(true)
-      );
-    }
+      )
+    );
+  }
 
-    card.addSection(emailSection);
+  // ── People in this thread ─────────────────────────────────────────────────
+  if (people && people.length) {
+    card.addSection(buildPeopleSection(people, {
+      subject: subject, senderName: senderName, senderEmail: senderEmail, bodySnippet: bodySnippet, threadUrl: threadUrl
+    }));
   }
 
   // ── Actions Section ──────────────────────────────────────────────────────
@@ -128,10 +132,30 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
       threadUrl:   threadUrl
     });
 
-  // Create Task button (styled primary action)
+  // Quick Save: one tap, task with smart defaults, no form
+  if (hasEmail) {
+    actionSection.addWidget(
+      CardService.newTextButton()
+        .setText('⚡  Quick Save as Task')
+        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName('handleQuickSave')
+            .setParameters({
+              subject:     subject,
+              senderName:  senderName,
+              senderEmail: senderEmail,
+              bodySnippet: bodySnippet,
+              threadUrl:   threadUrl
+            })
+        )
+    );
+  }
+
+  // Create Task button (opens the form so you can edit first)
   actionSection.addWidget(
     CardService.newTextButton()
-      .setText('📋  Create Task')
+      .setText(hasEmail ? '📋  Create Task (edit first)' : '📋  Create Task')
       .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
       .setOnClickAction(createTaskAction)
   );
@@ -185,6 +209,231 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
   card.addSection(helpSection);
 
   return card.build();
+}
+
+
+// ─── People in this thread ────────────────────────────────────────────────────
+
+/** "Name <email>" or bare "email" → {name, email}. */
+function parseAddress(raw) {
+  raw = (raw || '').trim();
+  var m = raw.match(/^(.*?)\s*<(.+?)>\s*$/);
+  if (m) return { name: m[1].trim().replace(/^"|"$/g, ''), email: m[2].trim() };
+  return { name: '', email: raw };
+}
+
+/** Splits a header like 'A <a@x.com>, "Lee, Bob" <b@y.com>' on commas that are outside quotes and <>. */
+function splitAddresses(s) {
+  var out = [], cur = '', inQuote = false, inAngle = false;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === '"') inQuote = !inQuote;
+    else if (!inQuote && ch === '<') inAngle = true;
+    else if (!inQuote && ch === '>') inAngle = false;
+    else if (!inQuote && !inAngle && ch === ',') { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(function(x) { return x.trim(); }).filter(Boolean);
+}
+
+/**
+ * From, To and Cc of a message, de-duplicated, without you and without colleagues on your own
+ * company domain (skipped when you're on a consumer domain like gmail.com). Max 10.
+ */
+function threadPeople(message, self) {
+  var selfDomain = self.split('@')[1] || '';
+  var internal = FREE_MAIL_DOMAINS.indexOf(selfDomain) === -1 ? selfDomain : '';
+  var seen = {}, people = [];
+  splitAddresses([message.getFrom(), message.getTo(), message.getCc()].join(',')).forEach(function(raw) {
+    var a = parseAddress(raw);
+    var email = a.email.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    if (email === self || seen[email] || (internal && email.split('@')[1] === internal)) return;
+    seen[email] = true;
+    people.push({ name: a.name, email: email });
+  });
+  return people.slice(0, 10);
+}
+
+/** Params that carry the email context through the Add New flow, so we can redraw the home card. */
+function ctxParams(ctx, extra) {
+  var p = {
+    subject: ctx.subject || '', senderName: ctx.senderName || '', senderEmail: ctx.senderEmail || '',
+    bodySnippet: ctx.bodySnippet || '', threadUrl: ctx.threadUrl || '',
+    people: JSON.stringify(ctx.people || [])
+  };
+  for (var k in (extra || {})) p[k] = extra[k];
+  return p;
+}
+
+function ctxFromParams(p) {
+  var people = [];
+  try { people = JSON.parse(p.people || '[]'); } catch (err) { people = []; }
+  return {
+    subject: p.subject || '', senderName: p.senderName || '', senderEmail: p.senderEmail || '',
+    bodySnippet: p.bodySnippet || '', threadUrl: p.threadUrl || '', people: people
+  };
+}
+
+/** One row per person: matched contact / customer, or an "Add New" button. */
+function buildPeopleSection(people, ctx) {
+  var section = CardService.newCardSection().setHeader('People in this thread');
+  ctx.people = people;
+
+  var matches = {};
+  var lookupFailed = false;
+  try {
+    arcApiPost('/api/addon/lookup', { emails: people.map(function(p) { return p.email; }) })
+      .matches.forEach(function(m) { matches[m.email] = m; });
+  } catch (err) {
+    lookupFailed = true;
+  }
+
+  people.forEach(function(p) {
+    var m = matches[p.email] || {};
+    var label = lookupFailed ? 'Could not check The Arc'
+      : m.contact  ? 'Contact · ' + (m.customer ? m.customer.name : 'no customer')
+      : m.customer ? 'Customer match · ' + m.customer.name
+      : 'Not in The Arc';
+
+    var row = CardService.newDecoratedText()
+      .setTopLabel(label)
+      .setText(p.name || p.email)
+      .setWrapText(true);
+    if (p.name) row.setBottomLabel(p.email);
+    if (m.customer) {
+      row.setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/sales/customers/' + m.customer.id));
+    }
+    if (!lookupFailed && !m.contact) {
+      row.setButton(
+        CardService.newTextButton()
+          .setText('Add New')
+          .setOnClickAction(
+            CardService.newAction().setFunctionName('showAddPersonForm')
+              .setParameters(ctxParams(ctx, { pName: p.name, pEmail: p.email, pCompany: m.customer ? m.customer.name : '' }))
+          )
+      );
+    }
+    section.addWidget(row);
+  });
+  return section;
+}
+
+/** "Add New" pressed: card to add this person as a contact, at an existing or new company. */
+function showAddPersonForm(e) {
+  var p = e.commonEventObject.parameters || {};
+  var name = splitName(p.pName);
+  return pushAddPerson(ctxFromParams(p), { first: name.first, last: name.last, email: p.pEmail || '', company: p.pCompany || '' }, null, false);
+}
+
+/**
+ * Builds the add-person card. `results` (customer search hits) are shown as pick buttons when the typed
+ * company wasn't an exact match. `replace` re-renders in place instead of pushing.
+ */
+function pushAddPerson(ctx, person, results, replace) {
+  var extra = { pEmail: person.email };
+  var section = CardService.newCardSection().setHeader('Add to The Arc')
+    .addWidget(CardService.newTextInput().setTitle('First Name').setFieldName('p_first').setValue(person.first).setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Last Name').setFieldName('p_last').setValue(person.last).setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Email').setFieldName('p_email').setValue(person.email))
+    .addWidget(CardService.newTextInput().setTitle('Company').setFieldName('p_company').setValue(person.company)
+      .setHint('Existing customer, or a new company name'));
+
+  var buttons = CardService.newButtonSet()
+    .addButton(
+      CardService.newTextButton().setText('✓ Add')
+        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+        .setOnClickAction(CardService.newAction().setFunctionName('handleAddPerson').setParameters(ctxParams(ctx, extra)))
+    )
+    .addButton(
+      CardService.newTextButton().setText('Cancel')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
+    );
+
+  var card = CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Add Person').setSubtitle('The Arc — Arcon Tools')
+      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+    .addSection(section);
+
+  if (results) {
+    var pick = CardService.newCardSection().setHeader('No exact match. Add to one of these?');
+    results.forEach(function(c) {
+      pick.addWidget(
+        CardService.newTextButton().setText('Add to ' + c.name)
+          .setOnClickAction(CardService.newAction().setFunctionName('handleAddPersonTo').setParameters(ctxParams(ctx, { customerId: c.id })))
+      );
+    });
+    pick.addWidget(
+      CardService.newTextButton().setText('Create "' + person.company + '" as a new company')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleAddPersonTo').setParameters(ctxParams(ctx, { newCompany: '1' })))
+    );
+    card.addSection(pick);
+  }
+  card.addSection(CardService.newCardSection().addWidget(buttons));
+
+  var nav = CardService.newNavigation();
+  return CardService.newActionResponseBuilder()
+    .setNavigation(replace ? nav.updateCard(card.build()) : nav.pushCard(card.build()))
+    .build();
+}
+
+function personFromForm(e) {
+  var fi = e.commonEventObject.formInputs || {};
+  return {
+    first:   getFormValue(fi, 'p_first').trim(),
+    last:    getFormValue(fi, 'p_last').trim(),
+    email:   getFormValue(fi, 'p_email').trim(),
+    company: getFormValue(fi, 'p_company').trim()
+  };
+}
+
+/** "Add" pressed: exact company match → add there; similar names → ask; nothing → create the company. */
+function handleAddPerson(e) {
+  var ctx = ctxFromParams(e.commonEventObject.parameters || {});
+  var person = personFromForm(e);
+  if (!person.first || !person.last) return notify('First and last name are required.');
+  if (!person.company) return notify('Company is required.');
+
+  try {
+    var found = arcApiGet('/api/addon/customers?q=' + encodeURIComponent(person.company)).customers || [];
+    var exact = found.filter(function(c) { return c.name.toLowerCase() === person.company.toLowerCase(); })[0];
+    if (exact) return addPersonTo(ctx, person, exact.id);
+    if (found.length) return pushAddPerson(ctx, person, found, true);
+    return addPersonTo(ctx, person, null);
+  } catch (err) {
+    return notify(err.message);
+  }
+}
+
+/** A suggested company (or "create new") was picked. */
+function handleAddPersonTo(e) {
+  var p = e.commonEventObject.parameters || {};
+  try {
+    return addPersonTo(ctxFromParams(p), personFromForm(e), p.customerId || null);
+  } catch (err) {
+    return notify(err.message);
+  }
+}
+
+/** Adds the contact to `customerId`, or creates `person.company` with the contact when null. Then redraws home. */
+function addPersonTo(ctx, person, customerId) {
+  var msg = 'Added.';
+  if (customerId) {
+    arcApiPost('/api/addon/contacts', { customer_id: customerId, first_name: person.first, last_name: person.last, email: person.email });
+    msg = 'Contact added.';
+  } else {
+    var r = arcApiPost('/api/addon/customers', {
+      name: person.company,
+      contact: { first_name: person.first, last_name: person.last, email: person.email }
+    });
+    msg = r.contact_error ? 'Company created, but no contact was added: ' + r.contact_error : 'Company and contact added.';
+  }
+  var home = buildHomeCard(ctx.subject, ctx.senderName, ctx.senderEmail, ctx.bodySnippet, ctx.threadUrl, ctx.people);
+  return CardService.newActionResponseBuilder()
+    .setNotification(CardService.newNotification().setText(msg))
+    .setNavigation(CardService.newNavigation().popToRoot().updateCard(home))
+    .build();
 }
 
 
@@ -273,7 +522,7 @@ function stateFromEvent(e) {
   var p  = e.commonEventObject.parameters || {};
   var fi = e.commonEventObject.formInputs || {};
   var values = {};
-  if (fi.customer_search) {
+  if (p.src !== 'sub') {
     // The task/opportunity form is on screen: read what was typed.
     ['title', 'description', 'assigned_to', 'priority', 'due_date', 'opp_name', 'opp_owner',
      'opp_category', 'opp_responsible', 'opp_value', 'opp_description', 'customer_search'].forEach(function(k) {
@@ -281,7 +530,7 @@ function stateFromEvent(e) {
     });
     values.create_opp = getFormValue(fi, 'create_opp') === 'yes';
   } else {
-    // Another card is on screen (e.g. new customer form): restore what was carried in params.
+    // A sub-form (new customer / new contact) is on screen: restore what its buttons carried in params.
     try { values = JSON.parse(p.values || '{}'); } catch (err) { values = {}; }
   }
   return {
@@ -306,11 +555,21 @@ function notify(text) {
     .build();
 }
 
-/** Params every in-form button carries so state survives re-renders. */
+/** Params every in-form button carries so state survives re-renders. Typed values are read live from the form. */
+/** Params for sub-form buttons (new customer / new contact): also carry the typed task/opportunity values. */
+function subParams(state) {
+  return formParams(state, { src: 'sub', values: JSON.stringify(state.values || {}) });
+}
+
+/** Splits "First Last Name" into first / last. */
+function splitName(full) {
+  var parts = (full || '').trim().split(/\s+/);
+  return { first: parts[0] || '', last: parts.slice(1).join(' ') };
+}
+
 function formParams(state, extra) {
   var p = {
     mode:         state.mode || 'task',
-    values:       JSON.stringify(state.values || {}),
     subject:      state.subject,
     senderName:   state.senderName,
     senderEmail:  state.senderEmail,
@@ -419,6 +678,14 @@ function buildTaskForm(state) {
       .setText('🔍 Search')
       .setOnClickAction(CardService.newAction().setFunctionName('handleCustomerSearch').setParameters(formParams(state)))
   );
+
+  if (state.customerId && !state.contactId) {
+    linkSection.addWidget(
+      CardService.newTextButton()
+        .setText('➕ New contact at ' + state.customerName)
+        .setOnClickAction(CardService.newAction().setFunctionName('showNewContactForm').setParameters(formParams(state)))
+    );
+  }
 
   if (!state.customerId) {
     linkSection.addWidget(
@@ -574,33 +841,63 @@ function buildTaskForm(state) {
 /** "New customer" button: form for a company plus (optionally) its contact, prefilled from the email. */
 function showNewCustomerForm(e) {
   var state = stateFromEvent(e);
-  var parts = (state.senderName || '').trim().split(/\s+/);
-  var first = parts[0] || '';
-  var last  = parts.slice(1).join(' ');
+  var name  = splitName(state.senderName);
+
+  var owners = [], currentUserId = '';
+  try {
+    var ud = arcApiGet('/api/addon/users');
+    owners = ud.users || [];
+    currentUserId = ud.currentUserId || '';
+  } catch (err) { /* dropdown falls back to "me" */ }
+  var ownerDropdown = CardService.newSelectionInput()
+    .setType(CardService.SelectionInputType.DROPDOWN)
+    .setTitle('Sales Consultant')
+    .setFieldName('cust_owner');
+  owners.forEach(function(u) { ownerDropdown.addItem(u.display_name, u.id, u.id === currentUserId); });
+  if (owners.length === 0) ownerDropdown.addItem('(me)', '', true);
 
   var section = CardService.newCardSection().setHeader('New Customer')
     .addWidget(CardService.newTextInput().setTitle('Company Name').setFieldName('cust_name').setHint('Required'))
-    .addWidget(CardService.newTextInput().setTitle('Contact First Name').setFieldName('c_first').setValue(first))
-    .addWidget(CardService.newTextInput().setTitle('Contact Last Name').setFieldName('c_last').setValue(last))
+    .addWidget(ownerDropdown)
+    .addWidget(CardService.newTextInput().setTitle('Contact First Name').setFieldName('c_first').setValue(name.first))
+    .addWidget(CardService.newTextInput().setTitle('Contact Last Name').setFieldName('c_last').setValue(name.last))
     .addWidget(CardService.newTextInput().setTitle('Contact Email').setFieldName('c_email').setValue(state.senderEmail))
     .addWidget(CardService.newTextParagraph().setText(
       '<font color="#666"><i>The contact is added only when both first and last name are filled in.</i></font>'));
 
+  return subFormResponse('New Customer', section, 'handleCreateCustomer', '✓ Create Customer', state);
+}
+
+/** "New contact" button: adds a contact to the linked customer, prefilled from the sender. */
+function showNewContactForm(e) {
+  var state = stateFromEvent(e);
+  var name  = splitName(state.senderName);
+
+  var section = CardService.newCardSection().setHeader('New Contact at ' + state.customerName)
+    .addWidget(CardService.newTextInput().setTitle('First Name').setFieldName('c_first').setValue(name.first).setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Last Name').setFieldName('c_last').setValue(name.last).setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Email').setFieldName('c_email').setValue(state.senderEmail));
+
+  return subFormResponse('New Contact', section, 'handleCreateContact', '✓ Create Contact', state);
+}
+
+/** Shared card for the new customer / new contact forms (replaces the task form; Cancel restores it). */
+function subFormResponse(title, section, submitFn, submitLabel, state) {
   var buttons = CardService.newButtonSet()
     .addButton(
       CardService.newTextButton()
-        .setText('✓ Create Customer')
+        .setText(submitLabel)
         .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
-        .setOnClickAction(CardService.newAction().setFunctionName('handleCreateCustomer').setParameters(formParams(state)))
+        .setOnClickAction(CardService.newAction().setFunctionName(submitFn).setParameters(subParams(state)))
     )
     .addButton(
       CardService.newTextButton()
         .setText('Cancel')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleCancelNewCustomer').setParameters(formParams(state)))
+        .setOnClickAction(CardService.newAction().setFunctionName('handleCancelSubForm').setParameters(subParams(state)))
     );
 
   var card = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('New Customer').setSubtitle('The Arc — Arcon Tools')
+    .setHeader(CardService.newCardHeader().setTitle(title).setSubtitle('The Arc — Arcon Tools')
       .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
     .addSection(section)
     .addSection(CardService.newCardSection().addWidget(buttons))
@@ -611,8 +908,8 @@ function showNewCustomerForm(e) {
     .build();
 }
 
-/** Back to the task/opportunity form with nothing linked. */
-function handleCancelNewCustomer(e) {
+/** Back to the task/opportunity form, with what was typed restored. */
+function handleCancelSubForm(e) {
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(stateFromEvent(e))))
     .build();
@@ -628,6 +925,7 @@ function handleCreateCustomer(e) {
   try {
     var result = arcApiPost('/api/addon/customers', {
       name: name,
+      assigned_to: getFormValue(fi, 'cust_owner') || null,
       contact: {
         first_name: getFormValue(fi, 'c_first'),
         last_name:  getFormValue(fi, 'c_last'),
@@ -637,13 +935,39 @@ function handleCreateCustomer(e) {
     state.customerId   = result.customer.id;
     state.customerName = result.customer.name;
     if (result.contact) { state.contactId = result.contact.id; state.contactName = result.contact.name; }
-    var msg = result.contact_error ? 'Customer created, but the contact failed: ' + result.contact_error : 'Customer created.';
+    var msg = result.contact_error ? 'Customer created, but no contact was added: ' + result.contact_error : 'Customer created.';
     return CardService.newActionResponseBuilder()
       .setNotification(CardService.newNotification().setText(msg))
       .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
       .build();
   } catch (err) {
-    return notify('Error: ' + err.message);
+    return notify(err.message);
+  }
+}
+
+/** Creates the contact for the linked customer, then returns to the form with it linked. */
+function handleCreateContact(e) {
+  var fi    = e.commonEventObject.formInputs || {};
+  var state = stateFromEvent(e);
+  var first = getFormValue(fi, 'c_first').trim();
+  var last  = getFormValue(fi, 'c_last').trim();
+  if (!first || !last) return notify('First and last name are required.');
+
+  try {
+    var result = arcApiPost('/api/addon/contacts', {
+      customer_id: state.customerId,
+      first_name:  first,
+      last_name:   last,
+      email:       getFormValue(fi, 'c_email')
+    });
+    state.contactId   = result.contact.id;
+    state.contactName = result.contact.name;
+    return CardService.newActionResponseBuilder()
+      .setNotification(CardService.newNotification().setText('Contact created.'))
+      .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
+      .build();
+  } catch (err) {
+    return notify(err.message);
   }
 }
 
@@ -755,71 +1079,7 @@ function handleCreateTask(e) {
     var result = arcApiPost('/api/addon/tasks', payload);
     var task   = result.task;
 
-    // Build success card
-    var successSection = CardService.newCardSection()
-      .addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel(createOpp ? '✓ Task and Opportunity Created' : '✓ Task Created Successfully')
-          .setText(task.title)
-          .setWrapText(true)
-          .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.CONFIRMATION_NUMBER_ICON))
-      );
-
-    var actionSection = CardService.newCardSection();
-    actionSection.addWidget(
-      CardService.newTextParagraph()
-        .setText('<font color="#666"><i>Your task is now in The Arc. You can view it, link it to opportunities, and manage it with your team.</i></font>')
-    );
-
-    var nextStepsSection = CardService.newCardSection()
-      .setHeader('What\'s Next?');
-
-    var buttonSet = CardService.newButtonSet()
-      .addButton(
-        CardService.newTextButton()
-          .setText('📂 View Task')
-          .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
-          .setOpenLink(
-            CardService.newOpenLink()
-              .setUrl(ARC_BASE_URL + '/tasks/' + task.id)
-              .setOpenAs(CardService.OpenAs.FULL_SIZE)
-          )
-      )
-      .addButton(
-        CardService.newTextButton()
-          .setText('➕ Create Another')
-          .setOnClickAction(
-            CardService.newAction()
-              .setFunctionName('showCreateTaskForm')
-              .setParameters({
-                subject:     '',
-                senderName:  params.senderName  || '',
-                senderEmail: params.senderEmail || '',
-                bodySnippet: params.bodySnippet || '',
-                threadUrl:   params.threadUrl   || ''
-              })
-          )
-      )
-      .addButton(
-        CardService.newTextButton()
-          .setText('✕ Done')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
-      );
-
-    nextStepsSection.addWidget(buttonSet);
-
-    var successCard = CardService.newCardBuilder()
-      .setHeader(
-        CardService.newCardHeader()
-          .setTitle('Task Created!')
-          .setSubtitle('The Arc — Arcon Tools')
-          .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
-          .setImageStyle(CardService.ImageStyle.SQUARE)
-      )
-      .addSection(successSection)
-      .addSection(actionSection)
-      .addSection(nextStepsSection)
-      .build();
+    var successCard = buildTaskSuccessCard(task, createOpp ? '✓ Task and Opportunity Created' : '✓ Task Created Successfully', params);
 
     return CardService.newActionResponseBuilder()
       .setNavigation(CardService.newNavigation().pushCard(successCard))
@@ -833,6 +1093,117 @@ function handleCreateTask(e) {
           .setType(CardService.NotificationType.ERROR)
       )
       .build();
+  }
+}
+
+/** Confirmation card after a task is created, with View Task / Create Another / Done. */
+function buildTaskSuccessCard(task, label, params) {
+  var successSection = CardService.newCardSection()
+    .addWidget(
+      CardService.newDecoratedText()
+        .setTopLabel(label)
+        .setText(task.title)
+        .setWrapText(true)
+        .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.CONFIRMATION_NUMBER_ICON))
+    );
+
+  var actionSection = CardService.newCardSection();
+  actionSection.addWidget(
+    CardService.newTextParagraph()
+      .setText('<font color="#666"><i>Your task is now in The Arc. You can view it, link it to opportunities, and manage it with your team.</i></font>')
+  );
+
+  var nextStepsSection = CardService.newCardSection()
+    .setHeader('What\'s Next?');
+
+  var buttonSet = CardService.newButtonSet()
+    .addButton(
+      CardService.newTextButton()
+        .setText('📂 View Task')
+        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+        .setOpenLink(
+          CardService.newOpenLink()
+            .setUrl(ARC_BASE_URL + '/tasks/' + task.id)
+            .setOpenAs(CardService.OpenAs.FULL_SIZE)
+        )
+    )
+    .addButton(
+      CardService.newTextButton()
+        .setText('➕ Create Another')
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName('showCreateTaskForm')
+            .setParameters({
+              subject:     '',
+              senderName:  params.senderName  || '',
+              senderEmail: params.senderEmail || '',
+              bodySnippet: params.bodySnippet || '',
+              threadUrl:   params.threadUrl   || ''
+            })
+        )
+    )
+    .addButton(
+      CardService.newTextButton()
+        .setText('✕ Done')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
+    );
+
+  nextStepsSection.addWidget(buttonSet);
+
+  return CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Task Created!')
+        .setSubtitle('The Arc — Arcon Tools')
+        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
+        .setImageStyle(CardService.ImageStyle.SQUARE)
+    )
+    .addSection(successSection)
+    .addSection(actionSection)
+    .addSection(nextStepsSection)
+    .build();
+}
+
+/**
+ * "Quick Save as Task": creates the task straight from the email with the same defaults the form
+ * pre-fills (your own task, medium priority, due in 3 business days, linked to the matched
+ * customer/contact). No form; use "Create Task (edit first)" to change anything.
+ */
+function handleQuickSave(e) {
+  var p = e.commonEventObject.parameters || {};
+  var customerId = '', contactId = '';
+  if (p.senderEmail) {
+    try {
+      var match = arcApiGet('/api/addon/lookup?email=' + encodeURIComponent(p.senderEmail));
+      if (match.customer) customerId = match.customer.id;
+      if (match.contact)  contactId  = match.contact.id;
+    } catch (err) { /* save unlinked */ }
+  }
+
+  var lines = [];
+  if (p.senderName || p.senderEmail) {
+    lines.push('From: ' + (p.senderName ? p.senderName + ' <' + p.senderEmail + '>' : p.senderEmail));
+  }
+  if (p.bodySnippet) lines.push('\n' + p.bodySnippet + (p.bodySnippet.length >= 300 ? '…' : ''));
+  if (p.threadUrl)   lines.push('\nGmail thread: ' + p.threadUrl);
+
+  try {
+    var result = arcApiPost('/api/addon/tasks', {
+      title:       p.subject || '(no subject)',
+      description: lines.join('\n') || null,
+      category:    'To Do General',
+      priority:    'medium',
+      due_date:    getNextBusinessDate(3),
+      customer_id: customerId || null,
+      contact_id:  contactId  || null
+    });
+    var linked = customerId ? ' and linked to the customer' : '';
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(
+        buildTaskSuccessCard(result.task, '⚡ Saved as a task' + linked, p)))
+      .build();
+  } catch (err) {
+    return notify(err.message);
   }
 }
 
@@ -881,10 +1252,7 @@ function arcApiGet(path) {
     headers: { 'X-Identity-Token': getIdToken() }
   });
 
-  var code = response.getResponseCode();
-  if (code < 200 || code >= 300) {
-    throw new Error('Arc API error (' + code + '): ' + response.getContentText());
-  }
+  throwIfError(response);
   return JSON.parse(response.getContentText());
 }
 
@@ -903,15 +1271,31 @@ function arcApiPost(path, payload) {
     headers: { 'X-Identity-Token': getIdToken() }
   });
 
-  var code = response.getResponseCode();
-  if (code < 200 || code >= 300) {
-    throw new Error('Arc API error (' + code + '): ' + response.getContentText());
-  }
+  throwIfError(response);
   return JSON.parse(response.getContentText());
+}
+
+/** Throws on a non-2xx response, using the API's own message (e.g. "already exists") when it sent one. */
+function throwIfError(response) {
+  var code = response.getResponseCode();
+  if (code >= 200 && code < 300) return;
+  var text = response.getContentText();
+  var msg = '';
+  try { msg = JSON.parse(text).error || ''; } catch (err) { /* not JSON */ }
+  if (code === 401) {
+    throw new Error('Not authorized (401) as ' + (Session.getActiveUser().getEmail() || 'unknown') +
+      '. That must be an active Arc user, and ADDON_OAUTH_CLIENT_ID in Vercel must match logAudience.');
+  }
+  throw new Error(msg || 'Arc API error (' + code + '): ' + text);
 }
 
 
 // ─── Utility Helpers ──────────────────────────────────────────────────────────
+
+/** Escapes text for CardService's HTML-ish widgets. */
+function escapeHtml(t) {
+  return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 /**
  * Extracts a string value from Apps Script formInputs.
