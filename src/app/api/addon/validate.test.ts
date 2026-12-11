@@ -81,7 +81,10 @@ describe('parseNewCustomer force', () => {
 })
 
 describe('sameTask', () => {
-  const base = { description: 'From: a\nthread 1', customer_id: 'c1', contact_id: null }
+  const base = {
+    description: 'From: a\nthread 1', customer_id: 'c1', contact_id: null,
+    assigned_to: 'u1', priority: 'medium', due_date: '2026-12-16',
+  }
   it('matches a repeat of the same save', () => {
     expect(sameTask(base, { ...base, description: ' From: a\nthread 1 ' })).toBe(true)
   })
@@ -91,5 +94,10 @@ describe('sameTask', () => {
   it('same title for a different customer is a new task', () => {
     expect(sameTask(base, { ...base, customer_id: 'c2' })).toBe(false)
     expect(sameTask({ ...base, description: null }, { ...base, description: '' })).toBe(true)
+  })
+  it('the same email given to someone else, or with another priority or due date, is a new task', () => {
+    expect(sameTask(base, { ...base, assigned_to: 'u2' })).toBe(false)
+    expect(sameTask(base, { ...base, priority: 'high' })).toBe(false)
+    expect(sameTask(base, { ...base, due_date: '2026-12-20' })).toBe(false)
   })
 })

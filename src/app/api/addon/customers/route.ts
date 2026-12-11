@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const exact = (params.get('exact') ?? '').trim()
   if (exact) {
     const { data, error } = await createAdminClient()
-      .from('crm_customers').select('id, name').is('deleted_at', null).ilike('name', ilikeExact(exact)).limit(2)
+      .from('crm_customers').select('id, name, billing_city, billing_state').is('deleted_at', null).ilike('name', ilikeExact(exact)).limit(5)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ customers: data ?? [] })
   }

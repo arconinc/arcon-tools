@@ -62,10 +62,13 @@ export async function POST(req: NextRequest) {
   if (!opportunityId) {
     const since = new Date(Date.now() - 2 * 60 * 1000).toISOString()
     const { data: recent } = await adminClient
-      .from('crm_tasks').select('id, title, description, customer_id, contact_id')
+      .from('crm_tasks').select('id, title, description, customer_id, contact_id, assigned_to, priority, due_date')
       .eq('created_by', addonUser.id).ilike('title', ilikeExact(title.trim())).gte('created_at', since)
       .limit(5)
-    const incoming = { description: description ?? null, customer_id: customer_id ?? null, contact_id: customer_id ? null : (contact_id ?? null) }
+    const incoming = {
+      description: description ?? null, customer_id: customer_id ?? null, contact_id: customer_id ? null : (contact_id ?? null),
+      assigned_to: assigned_to ?? addonUser.id, priority: priority ?? 'medium', due_date: due_date ?? null,
+    }
     const repeat = (recent ?? []).find((t) => sameTask(t, incoming))
     if (repeat) return NextResponse.json({ task: { id: repeat.id, title: repeat.title }, opportunity_id: null, duplicate: true }, { status: 200 })
   }

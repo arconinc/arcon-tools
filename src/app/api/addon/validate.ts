@@ -81,10 +81,15 @@ export function normalizeEmails(list: unknown): string[] {
   return [...out]
 }
 
-export interface TaskIdentity { description: string | null; customer_id: string | null; contact_id: string | null }
+export interface TaskIdentity {
+  description: string | null; customer_id: string | null; contact_id: string | null
+  assigned_to: string | null; priority: string | null; due_date: string | null
+}
 
-/** True when two task requests are the same save repeated (same text and same links), not just the same title. */
+/** True when two task requests are the same save repeated (same text, links, assignee, priority and due date), not just the same title. */
 export function sameTask(a: TaskIdentity, b: TaskIdentity): boolean {
   const d = (x: string | null) => (x ?? '').trim()
-  return d(a.description) === d(b.description) && (a.customer_id ?? null) === (b.customer_id ?? null) && (a.contact_id ?? null) === (b.contact_id ?? null)
+  const n = (x: string | null) => x ?? null
+  return d(a.description) === d(b.description) && n(a.customer_id) === n(b.customer_id) && n(a.contact_id) === n(b.contact_id) &&
+    n(a.assigned_to) === n(b.assigned_to) && n(a.priority) === n(b.priority) && n(a.due_date) === n(b.due_date)
 }

@@ -93,7 +93,6 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl,
   card.setHeader(
     CardService.newCardHeader()
       .setTitle('The Arc')
-      .setSubtitle('Arcon Tools — Email CRM Integration')
       .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
       .setImageStyle(CardService.ImageStyle.SQUARE)
   );
@@ -135,9 +134,7 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl,
   // Quick Save: one tap, task with smart defaults, no form
   if (hasEmail) {
     actionSection.addWidget(
-      CardService.newTextButton()
-        .setText('⚡  Quick Save as Task')
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+      arcButton('Quick Save as Task', 'primary')
         .setOnClickAction(
           CardService.newAction()
             .setFunctionName('handleQuickSave')
@@ -154,16 +151,12 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl,
 
   // Create Task button (opens the form so you can edit first)
   actionSection.addWidget(
-    CardService.newTextButton()
-      .setText(hasEmail ? '📋  Create Task (edit first)' : '📋  Create Task')
-      .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+    arcButton(hasEmail ? 'Create Task (edit first)' : 'Create Task', 'outline')
       .setOnClickAction(createTaskAction)
   );
 
   actionSection.addWidget(
-    CardService.newTextButton()
-      .setText('💼  Create Opportunity')
-      .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+    arcButton('Create Opportunity', 'outline')
       .setOnClickAction(
         CardService.newAction()
           .setFunctionName('showCreateTaskForm')
@@ -178,35 +171,7 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl,
       )
   );
 
-  if (!hasEmail) {
-    actionSection.addWidget(
-      CardService.newTextParagraph()
-        .setText('<font color="#666"><i>Open an email to start from it, or use the buttons above to start from scratch.</i></font>')
-    );
-  }
-
   card.addSection(actionSection);
-
-  // ── Help Section ──────────────────────────────────────────────────────────
-  var helpSection = CardService.newCardSection()
-    .setHeader('About The Arc');
-
-  helpSection.addWidget(
-    CardService.newTextParagraph()
-      .setText(
-        '<b>The Arc</b> connects your email to Arcon\'s CRM. Create tasks, link them to opportunities, ' +
-        'and organize your work — all from Gmail.<br><br>' +
-        '<b>Features:</b><br>' +
-        '• Create Tasks with email context (subject, sender, body snippet)<br>' +
-        '• Auto-assigned to you with 3-day due date<br>' +
-        '• Create Opportunities, and new customers and contacts, from an email<br>' +
-        '• Link tasks to opportunities and customers<br>' +
-        '• View and manage from The Arc dashboard<br><br>' +
-        'Questions? Visit <b>The Arc</b> dashboard at thearc.arconinc.com'
-      )
-  );
-
-  card.addSection(helpSection);
 
   return card.build();
 }
@@ -283,16 +248,21 @@ function buildPeopleSection(people, ctx) {
 
   var matches = {};
   var lookupFailed = false;
+  var lookupError = '';
   try {
     arcApiPost('/api/addon/lookup', { emails: people.map(function(p) { return p.email; }) })
       .matches.forEach(function(m) { matches[m.email] = m; });
   } catch (err) {
     lookupFailed = true;
+    lookupError = err.message;
+  }
+  if (lookupFailed) {
+    section.addWidget(CardService.newTextParagraph().setText('<font color="#b00020">' + escapeHtml(lookupError) + '</font>'));
   }
 
   people.forEach(function(p) {
     var m = matches[p.email] || {};
-    var label = lookupFailed ? 'Could not check The Arc'
+    var label = lookupFailed ? 'Not checked'
       : m.contact  ? 'Contact · ' + (m.customer ? m.customer.name : 'no customer')
       : m.customer ? 'Customer match · ' + m.customer.name
       : 'Not in The Arc';
@@ -307,8 +277,7 @@ function buildPeopleSection(people, ctx) {
     }
     if (!lookupFailed && !m.contact) {
       row.setButton(
-        CardService.newTextButton()
-          .setText('Add New')
+        arcButton('Add New', 'outline')
           .setOnClickAction(
             CardService.newAction().setFunctionName('showAddPersonForm')
               .setParameters(ctxParams(ctx, { pName: p.name, pEmail: p.email, pCompany: m.customer ? m.customer.name : '', pCustomerId: m.customer ? m.customer.id : '' }))
@@ -334,7 +303,7 @@ function showAddPersonForm(e) {
  * Builds the add-person card. `results` (customer search hits) are shown as pick buttons when the typed
  * company wasn't an exact match. `replace` re-renders in place instead of pushing.
  */
-function pushAddPerson(ctx, person, results, replace) {
+function pushAddPerson(ctx, person, results, replace, sameName) {
   // customerId/knownCompany: the customer this person's domain already matched (valid while Company is unchanged)
   var extra = { pEmail: person.email, pCustomerId: person.customerId || '', pCompany: person.knownCompany || '' };
   var section = CardService.newCardSection().setHeader('Add to The Arc')
@@ -346,12 +315,11 @@ function pushAddPerson(ctx, person, results, replace) {
 
   var buttons = CardService.newButtonSet()
     .addButton(
-      CardService.newTextButton().setText('✓ Add')
-        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+      arcButton('Add', 'primary')
         .setOnClickAction(CardService.newAction().setFunctionName('handleAddPerson').setParameters(ctxParams(ctx, extra)))
     )
     .addButton(
-      CardService.newTextButton().setText('Cancel')
+      arcButton('Cancel', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
     );
 
@@ -361,17 +329,19 @@ function pushAddPerson(ctx, person, results, replace) {
     .addSection(section);
 
   if (results) {
-    var pick = CardService.newCardSection().setHeader('No exact match. Add to one of these?');
+    var pick = CardService.newCardSection().setHeader(sameName ? 'Several customers have this name. Which one?' : 'No exact match. Add to one of these?');
     results.forEach(function(c) {
       pick.addWidget(
-        CardService.newTextButton().setText('Add to ' + c.name)
+        arcButton('Add to ' + customerLabel(c), 'text')
           .setOnClickAction(CardService.newAction().setFunctionName('handleAddPersonTo').setParameters(ctxParams(ctx, { customerId: c.id })))
       );
     });
-    pick.addWidget(
-      CardService.newTextButton().setText('Create "' + person.company + '" as a new company')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleAddPersonTo').setParameters(ctxParams(ctx, { newCompany: '1' })))
-    );
+    if (!sameName) { // a same-name company already exists, so creating another here would be refused
+      pick.addWidget(
+        arcButton('Create "' + person.company + '" as a new company', 'text')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleAddPersonTo').setParameters(ctxParams(ctx, { newCompany: '1' })))
+      );
+    }
     card.addSection(pick);
   }
   card.addSection(CardService.newCardSection().addWidget(buttons));
@@ -407,8 +377,9 @@ function handleAddPerson(e) {
     if (person.customerId && person.company.toLowerCase() === person.knownCompany.toLowerCase()) {
       return addPersonTo(ctx, person, person.customerId);
     }
-    var exact = (arcApiGet('/api/addon/customers?exact=' + encodeURIComponent(person.company)).customers || [])[0];
-    if (exact) return addPersonTo(ctx, person, exact.id);
+    var exacts = arcApiGet('/api/addon/customers?exact=' + encodeURIComponent(person.company)).customers || [];
+    if (exacts.length === 1) return addPersonTo(ctx, person, exacts[0].id);
+    if (exacts.length > 1) return pushAddPerson(ctx, person, exacts, true, true); // same name: let the user pick
     var found = arcApiGet('/api/addon/customers?q=' + encodeURIComponent(person.company)).customers || [];
     if (found.length) return pushAddPerson(ctx, person, found, true);
     return addPersonTo(ctx, person, null);
@@ -572,6 +543,12 @@ function subParams(state) {
   return formParams(state, { src: 'sub', values: JSON.stringify(state.values || {}) });
 }
 
+/** Customer name plus city/state when known, to tell same-named companies apart. */
+function customerLabel(c) {
+  var where = [c.billing_city, c.billing_state].filter(Boolean).join(', ');
+  return c.name + (where ? ' — ' + where : '');
+}
+
 /** Splits "First Last Name" into first / last. */
 function splitName(full) {
   var parts = (full || '').trim().split(/\s+/);
@@ -663,8 +640,7 @@ function buildTaskForm(state) {
       );
     }
     linkSection.addWidget(
-      CardService.newTextButton()
-        .setText('Unlink customer')
+      arcButton('Unlink customer', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('handleClearCustomer').setParameters(formParams(state)))
     );
   } else {
@@ -685,23 +661,20 @@ function buildTaskForm(state) {
       .setHint('Customer name')
   );
   linkSection.addWidget(
-    CardService.newTextButton()
-      .setText('🔍 Search')
+    arcButton('Search', 'text')
       .setOnClickAction(CardService.newAction().setFunctionName('handleCustomerSearch').setParameters(formParams(state)))
   );
 
   if (state.customerId && !state.contactId) {
     linkSection.addWidget(
-      CardService.newTextButton()
-        .setText('➕ New contact at ' + state.customerName)
+      arcButton('New contact at ' + state.customerName, 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('showNewContactForm').setParameters(formParams(state)))
     );
   }
 
   if (!state.customerId) {
     linkSection.addWidget(
-      CardService.newTextButton()
-        .setText('➕ New customer')
+      arcButton('New customer', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('showNewCustomerForm').setParameters(formParams(state)))
     );
   }
@@ -712,8 +685,7 @@ function buildTaskForm(state) {
     }
     state.searchResults.forEach(function(c) {
       linkSection.addWidget(
-        CardService.newTextButton()
-          .setText(c.name)
+        arcButton(c.name, 'text')
           .setOnClickAction(
             CardService.newAction().setFunctionName('handlePickCustomer')
               .setParameters(formParams(state, { pickId: c.id, pickName: c.name }))
@@ -817,14 +789,11 @@ function buildTaskForm(state) {
 
   var buttonSet = CardService.newButtonSet()
     .addButton(
-      CardService.newTextButton()
-        .setText(isOpp ? '✓ Create Opportunity' : '✓ Create Task')
-        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+      arcButton(isOpp ? 'Create Opportunity' : 'Create Task', 'primary')
         .setOnClickAction(submitAction)
     )
     .addButton(
-      CardService.newTextButton()
-        .setText('Cancel')
+      arcButton('Cancel', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
     );
   var actionSection = CardService.newCardSection();
@@ -888,26 +857,43 @@ function buildNewCustomerResponse(state, f, dupe) {
     dupeSection = CardService.newCardSection().setHeader('Already in The Arc')
       .addWidget(CardService.newTextParagraph().setText('A customer named <b>' + escapeHtml(dupe.name) + '</b> already exists. Is it the same company?'))
       .addWidget(
-        CardService.newTextButton().setText('Use existing "' + dupe.name + '"')
+        arcButton('Use existing "' + dupe.name + '"', 'text')
           .setOnClickAction(CardService.newAction().setFunctionName('handleUseExistingCustomer').setParameters(useParams)))
       .addWidget(
-        CardService.newTextButton().setText('No, create a separate company')
+        arcButton('No, create a separate company', 'text')
           .setOnClickAction(CardService.newAction().setFunctionName('handleCreateCustomer').setParameters(forceParams)));
   }
 
-  return subFormResponse('New Customer', section, 'handleCreateCustomer', '✓ Create Customer', state, dupeSection);
+  return subFormResponse('New Customer', section, 'handleCreateCustomer', 'Create Customer', state, dupeSection);
 }
 
-/** Links the already-existing customer to the task/opportunity form instead of creating a duplicate. */
+/** Links the already-existing customer instead of creating a duplicate, adding the typed contact to it. */
 function handleUseExistingCustomer(e) {
-  var p = e.commonEventObject.parameters || {};
+  var p  = e.commonEventObject.parameters || {};
+  var fi = e.commonEventObject.formInputs || {};
   var state = stateFromEvent(e);
   state.customerId   = p.useId   || '';
   state.customerName = p.useName || '';
   state.contactId = '';
   state.contactName = '';
+
+  var msg = 'Linked to the existing customer.';
+  var first = getFormValue(fi, 'c_first').trim();
+  var last  = getFormValue(fi, 'c_last').trim();
+  if (first && last) {
+    try {
+      var r = arcApiPost('/api/addon/contacts', {
+        customer_id: state.customerId, first_name: first, last_name: last, email: getFormValue(fi, 'c_email')
+      });
+      state.contactId   = r.contact.id;
+      state.contactName = r.contact.name;
+      msg = 'Linked to the existing customer and added the contact.';
+    } catch (err) {
+      msg = 'Linked to the existing customer. Contact not added: ' + err.message;
+    }
+  }
   return CardService.newActionResponseBuilder()
-    .setNotification(CardService.newNotification().setText('Linked to the existing customer.'))
+    .setNotification(CardService.newNotification().setText(msg))
     .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
     .build();
 }
@@ -922,21 +908,18 @@ function showNewContactForm(e) {
     .addWidget(CardService.newTextInput().setTitle('Last Name').setFieldName('c_last').setValue(name.last).setHint('Required'))
     .addWidget(CardService.newTextInput().setTitle('Email').setFieldName('c_email').setValue(state.senderEmail));
 
-  return subFormResponse('New Contact', section, 'handleCreateContact', '✓ Create Contact', state);
+  return subFormResponse('New Contact', section, 'handleCreateContact', 'Create Contact', state);
 }
 
 /** Shared card for the new customer / new contact forms (replaces the task form; Cancel restores it). */
 function subFormResponse(title, section, submitFn, submitLabel, state, extraSection) {
   var buttons = CardService.newButtonSet()
     .addButton(
-      CardService.newTextButton()
-        .setText(submitLabel)
-        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+      arcButton(submitLabel, 'primary')
         .setOnClickAction(CardService.newAction().setFunctionName(submitFn).setParameters(subParams(state)))
     )
     .addButton(
-      CardService.newTextButton()
-        .setText('Cancel')
+      arcButton('Cancel', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('handleCancelSubForm').setParameters(subParams(state)))
     );
 
@@ -1049,14 +1032,12 @@ function handleCreateOpportunity(e) {
       .addSection(CardService.newCardSection().addWidget(
         CardService.newButtonSet()
           .addButton(
-            CardService.newTextButton()
-              .setText('📂 View Opportunity')
-              .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+            arcButton('View Opportunity', 'outline')
               .setOpenLink(CardService.newOpenLink()
                 .setUrl(ARC_BASE_URL + '/sales/opportunities?open=' + result.opportunity.id)
                 .setOpenAs(CardService.OpenAs.FULL_SIZE)))
           .addButton(
-            CardService.newTextButton().setText('✕ Done').setOnClickAction(CardService.newAction().setFunctionName('handleBack')))
+            arcButton('Done', 'text').setOnClickAction(CardService.newAction().setFunctionName('handleBack')))
       ))
       .build();
 
@@ -1168,9 +1149,7 @@ function buildTaskSuccessCard(task, label, params) {
 
   var buttonSet = CardService.newButtonSet()
     .addButton(
-      CardService.newTextButton()
-        .setText('📂 View Task')
-        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+      arcButton('View Task', 'outline')
         .setOpenLink(
           CardService.newOpenLink()
             .setUrl(ARC_BASE_URL + '/tasks/' + task.id)
@@ -1178,8 +1157,7 @@ function buildTaskSuccessCard(task, label, params) {
         )
     )
     .addButton(
-      CardService.newTextButton()
-        .setText('➕ Create Another')
+      arcButton('Create Another', 'text')
         .setOnClickAction(
           CardService.newAction()
             .setFunctionName('showCreateTaskForm')
@@ -1193,8 +1171,7 @@ function buildTaskSuccessCard(task, label, params) {
         )
     )
     .addButton(
-      CardService.newTextButton()
-        .setText('✕ Done')
+      arcButton('Done', 'text')
         .setOnClickAction(CardService.newAction().setFunctionName('handleBack'))
     );
 
@@ -1348,6 +1325,20 @@ function throwIfError(response) {
 
 
 // ─── Utility Helpers ──────────────────────────────────────────────────────────
+
+/**
+ * A button in The Arc's purple. kind: 'primary' (solid purple), 'outline' (purple text, outlined) or
+ * 'text' (purple text only). Button text takes <font color>, the only way to color non-filled buttons.
+ */
+function arcButton(label, kind) {
+  var b = CardService.newTextButton();
+  if (kind === 'primary') {
+    return b.setText(label).setTextButtonStyle(CardService.TextButtonStyle.FILLED).setBackgroundColor(ARC_PURPLE);
+  }
+  return b
+    .setText('<font color="' + ARC_PURPLE + '">' + escapeHtml(label) + '</font>')
+    .setTextButtonStyle(kind === 'outline' ? CardService.TextButtonStyle.OUTLINED : CardService.TextButtonStyle.TEXT);
+}
 
 /** Escapes text for CardService's HTML-ish widgets. */
 function escapeHtml(t) {

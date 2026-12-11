@@ -6,6 +6,9 @@
 
 var ARC_BASE_URL = 'https://thearc.arconinc.com';
 
+/** Brand purple, same as primaryColor in appsscript.json. */
+var ARC_PURPLE = '#6b1e98';
+
 /** Consumer mail domains: never treated as "your company" when hiding colleagues from the people list. */
 var FREE_MAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'aol.com', 'msn.com', 'me.com', 'proton.me', 'protonmail.com'];
 
