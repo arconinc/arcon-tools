@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
+import { parseFileNote } from '@/lib/crm/file-note'
 import { unauthorized, notFound, badRequest, serverError, created, ok } from '@/lib/api/respond'
 
 // POST /api/marketing/customers/[id]/files
@@ -14,6 +15,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (!label?.trim()) return badRequest('label is required')
   if (!url?.trim()) return badRequest('url is required')
+  const parsedNote = parseFileNote(note)
+  if ('error' in parsedNote) return badRequest(parsedNote.error)
 
   const adminClient = createAdminClient()
 
@@ -22,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data, error } = await adminClient
     .from('crm_files')
-    .insert({ customer_id: id, label: label.trim(), url, note: typeof note === 'string' && note.trim() ? note.trim() : null, added_by: appUser.id })
+    .insert({ customer_id: id, label: label.trim(), url, note: parsedNote.value, added_by: appUser.id })
     .select('id, label, url, note, created_at')
     .single()
 

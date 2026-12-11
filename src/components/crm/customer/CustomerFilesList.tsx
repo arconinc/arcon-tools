@@ -83,6 +83,7 @@ export function CustomerFilesList({
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null) }}
                       rows={3}
+                      maxLength={2000}
                       autoFocus
                       placeholder="Add a note"
                       className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"

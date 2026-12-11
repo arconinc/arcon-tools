@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/crm/require-user'
+import { parseFileNote } from '@/lib/crm/file-note'
 import { unauthorized, notFound, badRequest, serverError, ok } from '@/lib/api/respond'
 
 // PATCH /api/marketing/customers/[id]/files/[fileId] — edit the note
@@ -12,12 +13,14 @@ export async function PATCH(
   if (!appUser) return unauthorized()
 
   const { id, fileId } = await params
-  const { note } = await req.json()
-  if (note != null && typeof note !== 'string') return badRequest('note must be a string')
+  const body = await req.json().catch(() => null)
+  if (!body || typeof body !== 'object') return badRequest('Invalid JSON body')
+  const parsed = parseFileNote(body.note)
+  if ('error' in parsed) return badRequest(parsed.error)
 
   const { data, error } = await createAdminClient()
     .from('crm_files')
-    .update({ note: note?.trim() || null })
+    .update({ note: parsed.value })
     .eq('id', fileId)
     .eq('customer_id', id)
     .select('id, label, url, note, created_at')
