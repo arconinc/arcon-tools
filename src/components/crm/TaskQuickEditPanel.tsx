@@ -114,7 +114,7 @@ export function TaskQuickEditPanel({ task, position, onClose, onUpdate, onDelete
   }
 
   const menuItems: Array<{ id: MenuField; label: string; destructive?: boolean }> = [
-    { id: 'assigned_to', label: 'Assign to' },
+    { id: 'assigned_to', label: 'Assigned To' },
     { id: 'category', label: 'Category' },
     { id: 'priority', label: 'Priority' },
     { id: 'due_date', label: 'Due Date' },

@@ -80,7 +80,7 @@ export function AssignToControl({
       className="inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 border-purple-300 bg-purple-50 hover:bg-purple-100 hover:border-purple-400 transition-colors shadow-sm"
     >
       <ReassignGlyph className="h-4 w-4 text-purple-500" />
-      <span className="text-[10px] font-bold uppercase tracking-wide text-purple-500">Assign to</span>
+      <span className="text-[10px] font-bold uppercase tracking-wide text-purple-500">Assigned To</span>
       <span className="text-sm font-bold text-slate-900">{displayLabel}</span>
     </button>
   )

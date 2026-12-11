@@ -331,7 +331,7 @@ function buildTaskForm(state) {
 
   var assigneeDropdown = CardService.newSelectionInput()
     .setType(CardService.SelectionInputType.DROPDOWN)
-    .setTitle('Assign to')
+    .setTitle('Assigned To')
     .setFieldName('assigned_to');
   var assigneeSel = v.assigned_to || currentUserId;
   users.forEach(function(u) {
