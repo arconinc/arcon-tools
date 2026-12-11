@@ -119,6 +119,16 @@ export function NewOpportunityForm() {
             className={input} />
         </div>
 
+        <div>
+          <label className={label}>User Responsible</label>
+          <select value={createForm.responsible_user_id}
+            onChange={(e) => setCreateForm((p) => ({ ...p, responsible_user_id: e.target.value }))}
+            className={`${input} bg-white`}>
+            <option value="">— Unassigned —</option>
+            {responsibleOptions.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+          </select>
+        </div>
+
         <EntitySearchPicker
           label="Customer"
           apiPath="/api/marketing/customers"
@@ -182,16 +192,6 @@ export function NewOpportunityForm() {
           <label className={label}>Forecast Close Date</label>
           <input type="date" value={createForm.forecast_close_date}
             onChange={(e) => setCreateForm((p) => ({ ...p, forecast_close_date: e.target.value }))} className={input} />
-        </div>
-
-        <div>
-          <label className={label}>User Responsible</label>
-          <select value={createForm.responsible_user_id}
-            onChange={(e) => setCreateForm((p) => ({ ...p, responsible_user_id: e.target.value }))}
-            className={`${input} bg-white`}>
-            <option value="">— Unassigned —</option>
-            {responsibleOptions.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-          </select>
         </div>
 
         <div>
