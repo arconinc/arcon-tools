@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="The Arc">
+  <defs>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="#6B1E98"/>
+    <!-- bold A, scaled up from the-arc-icon.svg so it holds up at 24px -->
+    <g transform="translate(256 256) scale(0.96) translate(-256 -262)">
+      <path fill="#FFFFFF" d="M62 427L214 90H289L443 427C402 390 353 360 301 346L256 167L210 346C156 361 104 391 62 427Z"/>
+      <path fill="#6B1E98" d="M183 313L256 168L330 313C282 303 231 303 183 313Z"/>
+      <path fill="#6B1E98" d="M80 434C120 366 185 325 256 325C327 325 392 366 432 434L432 560H80Z"/>
+    </g>
+  </g>
+</svg>

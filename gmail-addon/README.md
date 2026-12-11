@@ -5,17 +5,20 @@ A Gmail Add-On that lets Arcon team members create CRM tasks in The Arc directly
 ## Features
 
 - **Create CRM Task from Email** — opens a form pre-filled with the email subject, sender, body snippet, and a link back to the Gmail thread. Defaults to assigning the task to yourself with "To Do General" category, medium priority, and a due date 3 business days out.
+- **Sender lookup** — the sender is matched to a CRM contact (exact email) or customer (email domain) and linked automatically. You can also search for a customer by name, or unlink.
+- **Create Opportunity from Email** — standalone form (name and customer required, same as The Arc): User Responsible (defaults to you), category, value, description. A task can also create an opportunity for the linked customer.
+- **New customer from Email** — when no customer matches, "New customer" creates the company (name required) and, if first and last name are filled in, a contact. The sender's business domain is saved to the customer so future emails match. The new customer is linked to the form for you.
 
 ## Architecture
 
 ```
 Gmail (Apps Script add-on)
-       │  HTTPS + API key
+       │  HTTPS + Google ID token
        ▼
 The Arc API (/api/addon/*)
        │  createAdminClient()
        ▼
-Supabase (crm_tasks, users)
+Supabase (crm_tasks, crm_customers, crm_contacts, crm_opportunities, users)
 ```
 
 **Auth:** The add-on sends the signed-in user's Google ID token (`ScriptApp.getIdentityToken()`) in an `X-Identity-Token` header. The Arc API verifies it with Google (signature, expiry, audience = `ADDON_OAUTH_CLIENT_ID`) and looks up the active user by the verified email. There is no shared secret.
@@ -86,7 +89,7 @@ This allows all users in your Google Workspace to use the add-on without individ
    - Fill in:
      - **App name:** `The Arc`
      - **Description:** `Create CRM tasks in The Arc directly from Gmail. Includes email context (subject, sender, body, thread link) and smart defaults for category, priority, and due date.`
-     - **Icon URL:** `https://thearc.arconinc.com/the-arc-logo.png`
+     - **Icon URL:** `https://thearc.arconinc.com/the-arc-addon-icon.png`
      - **Organization:** `Arcon Solutions`
      - **Support URL:** `https://thearc.arconinc.com/help`
    - Click **Continue**
@@ -130,13 +133,20 @@ This allows all users in your Google Workspace to use the add-on without individ
 The home card and form use **Arcon brand colors**:
 - **Primary:** `#6b1e98` (deep purple) — defined in `appsscript.json`
 - **Secondary:** `#f3e8ff` (light purple) — used in highlights
-- **Logo:** Dedicated app icon at `https://thearc.arconinc.com/the-arc-logo.png` — shown in header
+- **Logo:** Dedicated app icon at `https://thearc.arconinc.com/the-arc-addon-icon.png` — shown in header
 
 The UI includes:
 - **Email context display:** Subject, sender, body snippet (first 300 chars)
 - **Smart defaults:** Auto-assigns to you, 3-day due date, "To Do General" category, medium priority
-- **Task creation form:** Multi-section layout (Details → Organization → Timeline)
+- **Task creation form:** Multi-section layout (Linked To → Details → Organization → Timeline)
+- **Opportunity form:** Same Linked To section, then Opportunity fields
 - **Success feedback:** Confirmation card with next-step buttons
+
+---
+
+## Updating the add-on after a code change
+
+The add-on lives in Google Apps Script, not in the Vercel deploy. After changing `Code.gs`, `Config.gs` or `appsscript.json` here, paste the new contents into the Apps Script project, then **Deploy** → **Manage deployments** → edit the deployment → **New version**. Test deployments pick up pasted code right away; Workspace-wide users only get it after a new version is deployed.
 
 ---
 
@@ -158,7 +168,7 @@ The add-on is fully branded with Arcon colors and logo. To update branding:
 
 2. **Logo:** Update in three places:
    - `appsscript.json`: `"logoUrl"`
-   - `Code.gs`: All card headers use `setImageUrl('https://thearc.arconinc.com/the-arc-logo.png')`
+   - `Code.gs`: All card headers use `setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')`
 
 3. **App name & descriptions:** Edit in:
    - `appsscript.json`: `"name": "The Arc"`
@@ -262,11 +272,12 @@ function showEmailReportForm(e) {
 | File | Purpose |
 |---|---|
 | `gmail-addon/appsscript.json` | Add-on manifest (OAuth scopes, triggers) |
-| `gmail-addon/Config.gs` | API base URL, category/priority constants |
+| `gmail-addon/Config.gs` | API base URL, priority and opportunity category constants |
 | `gmail-addon/Code.gs` | All UI cards and action handlers |
 | `src/app/api/addon/auth.ts` | Google ID token auth helper |
 | `src/app/api/addon/google-id-token.ts` | ID token verification (tokeninfo + audience check) |
 | `src/app/api/addon/users/route.ts` | `GET /api/addon/users` |
 | `src/app/api/addon/tasks/route.ts` | `POST /api/addon/tasks` (optionally creates an opportunity) |
 | `src/app/api/addon/lookup/route.ts` | `GET /api/addon/lookup?email=` sender → contact/customer |
-| `src/app/api/addon/customers/route.ts` | `GET /api/addon/customers?q=` customer name search |
+| `src/app/api/addon/customers/route.ts` | `GET /api/addon/customers?q=` customer name search; `POST` creates a customer (+ contact) |
+| `src/app/api/addon/opportunities/route.ts` | `POST /api/addon/opportunities` standalone opportunity |

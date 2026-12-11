@@ -11,6 +11,12 @@ export interface SenderMatch {
   matchedBy: 'contact' | 'domain' | null
 }
 
+/** Domain to store in a new customer's email_domains, or null for consumer mailboxes / bad input. */
+export function customerDomainFor(email: string | null | undefined): string | null {
+  const domain = (email ?? '').trim().toLowerCase().split('@')[1]
+  return domain && !FREE_MAIL.has(domain) ? domain : null
+}
+
 /** True when `domain` is one of the entries in a comma/space separated email_domains string. */
 export function domainListHas(list: string | null | undefined, domain: string): boolean {
   return (list ?? '').toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^@/, '')).includes(domain)

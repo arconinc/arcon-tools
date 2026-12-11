@@ -6,8 +6,10 @@
  *   buildHomePage(e)   — homepage trigger: called when no message is open
  *
  * Action handlers (registered as callback functions):
- *   showCreateTaskForm(e)  — renders the task creation form
+ *   showCreateTaskForm(e)  — renders the task form (or the opportunity form when mode = 'opp')
  *   handleCreateTask(e)    — submits the form to create a task
+ *   handleCreateOpportunity(e) — submits the form to create an opportunity
+ *   showNewCustomerForm(e) / handleCreateCustomer(e) — create a customer + contact from the email
  *   handleBack(e)          — returns to the home card
  *
  * To add a new Gmail action in the future:
@@ -84,7 +86,7 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
     CardService.newCardHeader()
       .setTitle('The Arc')
       .setSubtitle('Arcon Tools — Email CRM Integration')
-      .setImageUrl('https://thearc.arconinc.com/the-arc-logo.png')
+      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
       .setImageStyle(CardService.ImageStyle.SQUARE)
   );
 
@@ -134,10 +136,28 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
       .setOnClickAction(createTaskAction)
   );
 
+  actionSection.addWidget(
+    CardService.newTextButton()
+      .setText('💼  Create Opportunity')
+      .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+      .setOnClickAction(
+        CardService.newAction()
+          .setFunctionName('showCreateTaskForm')
+          .setParameters({
+            mode:        'opp',
+            subject:     subject,
+            senderName:  senderName,
+            senderEmail: senderEmail,
+            bodySnippet: bodySnippet,
+            threadUrl:   threadUrl
+          })
+      )
+  );
+
   if (!hasEmail) {
     actionSection.addWidget(
       CardService.newTextParagraph()
-        .setText('<font color="#666"><i>Open an email to create a task from it, or use the button above to create a task from scratch.</i></font>')
+        .setText('<font color="#666"><i>Open an email to start from it, or use the buttons above to start from scratch.</i></font>')
     );
   }
 
@@ -155,6 +175,7 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
         '<b>Features:</b><br>' +
         '• Create Tasks with email context (subject, sender, body snippet)<br>' +
         '• Auto-assigned to you with 3-day due date<br>' +
+        '• Create Opportunities, and new customers and contacts, from an email<br>' +
         '• Link tasks to opportunities and customers<br>' +
         '• View and manage from The Arc dashboard<br><br>' +
         'Questions? Visit <b>The Arc</b> dashboard at thearc.arconinc.com'
@@ -176,6 +197,7 @@ function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl)
 function showCreateTaskForm(e) {
   var params = e.commonEventObject.parameters || {};
   var state = {
+    mode:        params.mode        || 'task',
     subject:     params.subject     || '',
     senderName:  params.senderName  || '',
     senderEmail: params.senderEmail || '',
@@ -251,12 +273,19 @@ function stateFromEvent(e) {
   var p  = e.commonEventObject.parameters || {};
   var fi = e.commonEventObject.formInputs || {};
   var values = {};
-  ['title', 'description', 'assigned_to', 'priority', 'due_date',
-   'opp_name', 'opp_owner', 'opp_category', 'customer_search'].forEach(function(k) {
-    values[k] = getFormValue(fi, k);
-  });
-  values.create_opp = getFormValue(fi, 'create_opp') === 'yes';
+  if (fi.customer_search) {
+    // The task/opportunity form is on screen: read what was typed.
+    ['title', 'description', 'assigned_to', 'priority', 'due_date', 'opp_name', 'opp_owner',
+     'opp_category', 'opp_responsible', 'opp_value', 'opp_description', 'customer_search'].forEach(function(k) {
+      values[k] = getFormValue(fi, k);
+    });
+    values.create_opp = getFormValue(fi, 'create_opp') === 'yes';
+  } else {
+    // Another card is on screen (e.g. new customer form): restore what was carried in params.
+    try { values = JSON.parse(p.values || '{}'); } catch (err) { values = {}; }
+  }
   return {
+    mode:        p.mode        || 'task',
     subject:     p.subject     || '',
     senderName:  p.senderName  || '',
     senderEmail: p.senderEmail || '',
@@ -280,6 +309,8 @@ function notify(text) {
 /** Params every in-form button carries so state survives re-renders. */
 function formParams(state, extra) {
   var p = {
+    mode:         state.mode || 'task',
+    values:       JSON.stringify(state.values || {}),
     subject:      state.subject,
     senderName:   state.senderName,
     senderEmail:  state.senderEmail,
@@ -299,6 +330,7 @@ function formParams(state, extra) {
  */
 function buildTaskForm(state) {
   var v = state.values || {};
+  var isOpp = state.mode === 'opp';
 
   // Build description from email context
   var descParts = [];
@@ -388,6 +420,14 @@ function buildTaskForm(state) {
       .setOnClickAction(CardService.newAction().setFunctionName('handleCustomerSearch').setParameters(formParams(state)))
   );
 
+  if (!state.customerId) {
+    linkSection.addWidget(
+      CardService.newTextButton()
+        .setText('➕ New customer')
+        .setOnClickAction(CardService.newAction().setFunctionName('showNewCustomerForm').setParameters(formParams(state)))
+    );
+  }
+
   if (state.searchResults) {
     if (state.searchResults.length === 0) {
       linkSection.addWidget(CardService.newTextParagraph().setText('<i>No customers found.</i>'));
@@ -437,30 +477,33 @@ function buildTaskForm(state) {
 
   // ── Opportunity (needs a customer) ──
   var oppSection = null;
-  if (state.customerId) {
-    oppSection = CardService.newCardSection().setHeader('Opportunity (optional)');
+  if (isOpp || state.customerId) {
+    oppSection = CardService.newCardSection().setHeader(isOpp ? 'Opportunity' : 'Opportunity (optional)');
 
-    oppSection.addWidget(
-      CardService.newSelectionInput()
-        .setType(CardService.SelectionInputType.CHECK_BOX)
-        .setFieldName('create_opp')
-        .addItem('Also create an opportunity for ' + state.customerName, 'yes', !!v.create_opp)
-    );
+    if (!isOpp) {
+      oppSection.addWidget(
+        CardService.newSelectionInput()
+          .setType(CardService.SelectionInputType.CHECK_BOX)
+          .setFieldName('create_opp')
+          .addItem('Also create an opportunity for ' + state.customerName, 'yes', !!v.create_opp)
+      );
+    }
     oppSection.addWidget(
       CardService.newTextInput()
         .setTitle('Opportunity Name')
         .setFieldName('opp_name')
         .setValue(v.opp_name || state.subject)
-        .setHint('Defaults to the email subject')
+        .setHint(isOpp ? 'Required. Defaults to the email subject' : 'Defaults to the email subject')
     );
 
     var ownerDropdown = CardService.newSelectionInput()
       .setType(CardService.SelectionInputType.DROPDOWN)
-      .setTitle('Opportunity Owner')
-      .setFieldName('opp_owner');
-    var ownerSel = v.opp_owner || currentUserId;
-    owners.forEach(function(u) { ownerDropdown.addItem(u.display_name, u.id, u.id === ownerSel); });
-    if (owners.length === 0) ownerDropdown.addItem('(me)', '', true);
+      .setTitle(isOpp ? 'User Responsible' : 'Opportunity Owner')
+      .setFieldName(isOpp ? 'opp_responsible' : 'opp_owner');
+    var ownerList = isOpp ? users : owners;
+    var ownerSel = (isOpp ? v.opp_responsible : v.opp_owner) || currentUserId;
+    ownerList.forEach(function(u) { ownerDropdown.addItem(u.display_name, u.id, u.id === ownerSel); });
+    if (ownerList.length === 0) ownerDropdown.addItem('(me)', '', true);
     oppSection.addWidget(ownerDropdown);
 
     var oppCategoryDropdown = CardService.newSelectionInput()
@@ -470,17 +513,34 @@ function buildTaskForm(state) {
     oppCategoryDropdown.addItem('(none)', '', !v.opp_category);
     OPPORTUNITY_CATEGORIES.forEach(function(c) { oppCategoryDropdown.addItem(c, c, c === v.opp_category); });
     oppSection.addWidget(oppCategoryDropdown);
+
+    if (isOpp) {
+      oppSection.addWidget(
+        CardService.newTextInput()
+          .setTitle('Value')
+          .setFieldName('opp_value')
+          .setValue(v.opp_value || '')
+          .setHint('Optional, numbers only')
+      );
+      oppSection.addWidget(
+        CardService.newTextInput()
+          .setTitle('Description')
+          .setFieldName('opp_description')
+          .setValue(v.opp_description !== undefined && v.opp_description !== '' ? v.opp_description : defaultDescription)
+          .setMultiline(true)
+      );
+    }
   }
 
   // ── Buttons ──
   var submitAction = CardService.newAction()
-    .setFunctionName('handleCreateTask')
+    .setFunctionName(isOpp ? 'handleCreateOpportunity' : 'handleCreateTask')
     .setParameters(formParams(state));
 
   var buttonSet = CardService.newButtonSet()
     .addButton(
       CardService.newTextButton()
-        .setText('✓ Create Task')
+        .setText(isOpp ? '✓ Create Opportunity' : '✓ Create Task')
         .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
         .setOnClickAction(submitAction)
     )
@@ -495,19 +555,143 @@ function buildTaskForm(state) {
   var card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
-        .setTitle('Create Task')
+        .setTitle(isOpp ? 'Create Opportunity' : 'Create Task')
         .setSubtitle('The Arc — Arcon Tools')
-        .setImageUrl('https://thearc.arconinc.com/the-arc-logo.png')
+        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
         .setImageStyle(CardService.ImageStyle.SQUARE)
     )
-    .addSection(linkSection)
-    .addSection(detailsSection)
-    .addSection(orgSection)
-    .addSection(timeSection);
+    .addSection(linkSection);
 
+  if (!isOpp) card.addSection(detailsSection).addSection(orgSection).addSection(timeSection);
   if (oppSection) card.addSection(oppSection);
 
   return card.addSection(actionSection).build();
+}
+
+
+// ─── New Customer + Opportunity ───────────────────────────────────────────────
+
+/** "New customer" button: form for a company plus (optionally) its contact, prefilled from the email. */
+function showNewCustomerForm(e) {
+  var state = stateFromEvent(e);
+  var parts = (state.senderName || '').trim().split(/\s+/);
+  var first = parts[0] || '';
+  var last  = parts.slice(1).join(' ');
+
+  var section = CardService.newCardSection().setHeader('New Customer')
+    .addWidget(CardService.newTextInput().setTitle('Company Name').setFieldName('cust_name').setHint('Required'))
+    .addWidget(CardService.newTextInput().setTitle('Contact First Name').setFieldName('c_first').setValue(first))
+    .addWidget(CardService.newTextInput().setTitle('Contact Last Name').setFieldName('c_last').setValue(last))
+    .addWidget(CardService.newTextInput().setTitle('Contact Email').setFieldName('c_email').setValue(state.senderEmail))
+    .addWidget(CardService.newTextParagraph().setText(
+      '<font color="#666"><i>The contact is added only when both first and last name are filled in.</i></font>'));
+
+  var buttons = CardService.newButtonSet()
+    .addButton(
+      CardService.newTextButton()
+        .setText('✓ Create Customer')
+        .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+        .setOnClickAction(CardService.newAction().setFunctionName('handleCreateCustomer').setParameters(formParams(state)))
+    )
+    .addButton(
+      CardService.newTextButton()
+        .setText('Cancel')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleCancelNewCustomer').setParameters(formParams(state)))
+    );
+
+  var card = CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('New Customer').setSubtitle('The Arc — Arcon Tools')
+      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+    .addSection(section)
+    .addSection(CardService.newCardSection().addWidget(buttons))
+    .build();
+
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().updateCard(card))
+    .build();
+}
+
+/** Back to the task/opportunity form with nothing linked. */
+function handleCancelNewCustomer(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(stateFromEvent(e))))
+    .build();
+}
+
+/** Creates the customer (and contact), then returns to the form with them linked. */
+function handleCreateCustomer(e) {
+  var fi    = e.commonEventObject.formInputs || {};
+  var state = stateFromEvent(e);
+  var name  = getFormValue(fi, 'cust_name').trim();
+  if (!name) return notify('Company name is required.');
+
+  try {
+    var result = arcApiPost('/api/addon/customers', {
+      name: name,
+      contact: {
+        first_name: getFormValue(fi, 'c_first'),
+        last_name:  getFormValue(fi, 'c_last'),
+        email:      getFormValue(fi, 'c_email')
+      }
+    });
+    state.customerId   = result.customer.id;
+    state.customerName = result.customer.name;
+    if (result.contact) { state.contactId = result.contact.id; state.contactName = result.contact.name; }
+    var msg = result.contact_error ? 'Customer created, but the contact failed: ' + result.contact_error : 'Customer created.';
+    return CardService.newActionResponseBuilder()
+      .setNotification(CardService.newNotification().setText(msg))
+      .setNavigation(CardService.newNavigation().updateCard(buildTaskForm(state)))
+      .build();
+  } catch (err) {
+    return notify('Error: ' + err.message);
+  }
+}
+
+/** Submits the opportunity form (mode = 'opp'). */
+function handleCreateOpportunity(e) {
+  var fi     = e.commonEventObject.formInputs || {};
+  var params = e.commonEventObject.parameters || {};
+  var name   = getFormValue(fi, 'opp_name').trim();
+
+  if (!params.customerId) return notify('Link a customer first.');
+  if (!name) return notify('Opportunity name is required.');
+
+  try {
+    var result = arcApiPost('/api/addon/opportunities', {
+      name:                name,
+      customer_id:         params.customerId,
+      contact_id:          params.contactId || null,
+      responsible_user_id: getFormValue(fi, 'opp_responsible') || null,
+      category:            getFormValue(fi, 'opp_category') || null,
+      value:               getFormValue(fi, 'opp_value').trim() || null,
+      description:         getFormValue(fi, 'opp_description') || null
+    });
+
+    var card = CardService.newCardBuilder()
+      .setHeader(CardService.newCardHeader().setTitle('Opportunity Created!').setSubtitle('The Arc — Arcon Tools')
+        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+      .addSection(CardService.newCardSection().addWidget(
+        CardService.newDecoratedText().setTopLabel('✓ Opportunity Created').setText(result.opportunity.name).setWrapText(true)))
+      .addSection(CardService.newCardSection().addWidget(
+        CardService.newButtonSet()
+          .addButton(
+            CardService.newTextButton()
+              .setText('📂 View Opportunity')
+              .setTextButtonStyle(CardService.TextButtonStyle.OUTLINED)
+              .setOpenLink(CardService.newOpenLink()
+                .setUrl(ARC_BASE_URL + '/sales/opportunities?open=' + result.opportunity.id)
+                .setOpenAs(CardService.OpenAs.FULL_SIZE)))
+          .addButton(
+            CardService.newTextButton().setText('✕ Done').setOnClickAction(CardService.newAction().setFunctionName('handleBack')))
+      ))
+      .build();
+
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(card))
+      .build();
+  } catch (err) {
+    return notify('Error: ' + err.message);
+  }
 }
 
 
@@ -629,7 +813,7 @@ function handleCreateTask(e) {
         CardService.newCardHeader()
           .setTitle('Task Created!')
           .setSubtitle('The Arc — Arcon Tools')
-          .setImageUrl('https://thearc.arconinc.com/the-arc-logo.png')
+          .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
           .setImageStyle(CardService.ImageStyle.SQUARE)
       )
       .addSection(successSection)

@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { domainListHas } from './sender-match'
+import { domainListHas, customerDomainFor } from './sender-match'
+
+describe('customerDomainFor', () => {
+  it('returns the business domain, lowercased', () => {
+    expect(customerDomainFor(' Bob@Acme.COM ')).toBe('acme.com')
+  })
+  it('skips free mail and bad input', () => {
+    expect(customerDomainFor('bob@gmail.com')).toBeNull()
+    expect(customerDomainFor('nope')).toBeNull()
+    expect(customerDomainFor(null)).toBeNull()
+  })
+})
 
 describe('domainListHas', () => {
   it('matches whole domains only', () => {

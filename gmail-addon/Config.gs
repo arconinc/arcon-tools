@@ -7,35 +7,6 @@
 var ARC_BASE_URL = 'https://thearc.arconinc.com';
 
 /**
- * Task category options — must match CrmTaskCategory in src/types/index.ts
- */
-var TASK_CATEGORIES = [
-  'To Do General',
-  'Art Order',
-  'Art Proactive Prospecting',
-  'Art Rush - Drop Everything',
-  'Art Rush - EOD',
-  'Art Store Mocks',
-  'Art Waiting on Approval',
-  'CSR Order',
-  'CSR Rush',
-  'CSR To Do',
-  'In Progress',
-  'Need Changes',
-  'Need Content',
-  'Store/Ecommerce Adds',
-  'Store/Ecommerce Refresh',
-  'Store/Ecommerce QDesign',
-  'Store/Ecommerce Update',
-  'Waiting On Approval',
-  'Waiting On Client Approval',
-  'Warehouse Fulfillment',
-  'Warehouse Knitting',
-  'Warehouse Ship',
-  'Warehouse To Do'
-];
-
-/**
  * Priority options — must match CrmTaskPriority in src/types/index.ts
  */
 var TASK_PRIORITIES = [
