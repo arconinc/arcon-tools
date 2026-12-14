@@ -134,10 +134,11 @@ This allows all users in your Google Workspace to use the add-on without individ
 
 ## Design Notes
 
-The home card and form use **Arcon brand colors**:
-- **Primary:** `#6b1e98` (deep purple) — defined in `appsscript.json`
-- **Secondary:** `#f3e8ff` (light purple) — used in highlights
-- **Logo:** Dedicated app icon at `https://thearc.arconinc.com/the-arc-addon-icon.png` — shown in header
+The add-on uses The Arc's black / white / purple palette:
+- **Toolbar:** `#141414` black (`primaryColor` in `appsscript.json`)
+- **Primary actions:** `#6b1e98` purple (`ARC_PURPLE` in `Config.gs`, also `secondaryColor`)
+- **Icon / banner:** `public/the-arc-addon-icon.png` and `public/the-arc-addon-banner.png`, rendered from `docs/add_on_icon.svg` and `docs/add_on_banner.svg`. CardService needs PNG/JPG URLs, not SVG. Bump `?v=` in `Config.gs` and `appsscript.json` when the art changes.
+- **Shared builders:** `arcHeader`, `arcBannerSection`, `arcRow`, `arcOpenButton`, `arcButton` in `Code.gs`
 
 The UI includes:
 - **Email context display:** Subject, sender, body snippet (first 300 chars)
@@ -166,13 +167,13 @@ The add-on is fully branded with Arcon colors and logo. To update branding:
 
 1. **Colors:** Edit `appsscript.json`:
    ```json
-   "primaryColor": "#6b1e98",      // Arcon purple
-   "secondaryColor": "#f3e8ff"     // Light purple
+   "primaryColor": "#141414",      // toolbar black
+   "secondaryColor": "#6b1e98"     // Arcon purple
    ```
 
 2. **Logo:** Update in three places:
    - `appsscript.json`: `"logoUrl"`
-   - `Code.gs`: All card headers use `setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')`
+   - `Config.gs`: `ARC_ICON_URL` / `ARC_BANNER_URL` (used by every card)
 
 3. **App name & descriptions:** Edit in:
    - `appsscript.json`: `"name": "The Arc"`
@@ -185,7 +186,7 @@ The add-on is fully branded with Arcon colors and logo. To update branding:
 
 To add a new action to the add-on (e.g., "Link to Opportunity", "Email Task Report", etc.):
 
-1. **Add a button** in `buildHomeCard()` section under "Actions":
+1. **Add a button** in `buildEmailCard()` / `buildWelcomeCard()`:
    ```javascript
    actionSection.addWidget(
      CardService.newTextButton()
@@ -213,7 +214,7 @@ To add a new action to the add-on (e.g., "Link to Opportunity", "Email Task Repo
 
 In `Code.gs`:
 ```javascript
-// In buildHomeCard(), within actionSection:
+// In buildEmailCard(), in the actions section:
 actionSection.addWidget(
   CardService.newTextButton()
     .setText('📊 Email Task Report')

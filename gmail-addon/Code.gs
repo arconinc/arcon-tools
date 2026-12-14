@@ -3,7 +3,7 @@
  *
  * Entry points:
  *   buildAddOn(e)      — contextual trigger: called when a Gmail message is open
- *   buildHomePage(e)   — homepage trigger: called when no message is open
+ *   buildHomePage(e)   — homepage trigger: welcome card, called when no message is open
  *
  * Action handlers (registered as callback functions):
  *   showCreateTaskForm(e)  — renders the task form (or the opportunity form when mode = 'opp')
@@ -16,7 +16,7 @@
  *   handleBack(e)          — returns to the home card
  *
  * To add a new Gmail action in the future:
- *   1. Add a button to buildHomeCard()
+ *   1. Add a button to buildEmailCard() / buildWelcomeCard()
  *   2. Write a new handler function
  *   3. Optionally add a new API route under /api/addon/ in the Arc app
  */
@@ -61,21 +61,116 @@ function buildAddOn(e) {
     }
   }
 
-  return [buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people)];
+  if (!subject && !senderEmail) return [buildWelcomeCard()];
+  return [buildEmailCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people)];
 }
 
 /**
  * Called when the add-on is opened from the Gmail sidebar without a message selected.
  */
 function buildHomePage(e) {
-  return buildHomeCard('', '', '', '', '');
+  return buildWelcomeCard();
 }
 
-// ─── Home Card ───────────────────────────────────────────────────────────────
+
+// ─── Branding / card-building helpers (shared by every view) ──────────────────
+
+/** Header for sub-cards (forms, confirmations): The Arc icon + title. */
+function arcHeader(title) {
+  return CardService.newCardHeader()
+    .setTitle(title)
+    .setImageUrl(ARC_ICON_URL)
+    .setImageStyle(CardService.ImageStyle.SQUARE)
+    .setImageAltText('The Arc');
+}
+
+/** Compact wordmark banner section for the home and email views. */
+function arcBannerSection() {
+  return CardService.newCardSection().addWidget(
+    CardService.newImage().setImageUrl(ARC_BANNER_URL).setAltText('The Arc. Arcon Solutions')
+  );
+}
+
+/** Muted small text (secondary info). */
+function arcMuted(text) {
+  return '<font color="' + ARC_MUTED + '">' + escapeHtml(text) + '</font>';
+}
+
+/** Row with a leading icon, bold text and optional label lines; `url` makes the whole row a link to The Arc. */
+function arcRow(icon, topLabel, text, bottomLabel, url) {
+  var row = CardService.newDecoratedText()
+    .setStartIcon(CardService.newIconImage().setIcon(icon))
+    .setText('<b>' + escapeHtml(text) + '</b>')
+    .setWrapText(true);
+  if (topLabel)    row.setTopLabel(topLabel);
+  if (bottomLabel) row.setBottomLabel(bottomLabel);
+  if (url)         row.setOpenLink(CardService.newOpenLink().setUrl(url));
+  return row;
+}
+
+/** "Open The Arc" link button, optionally deep-linked. */
+function arcOpenButton(path) {
+  return arcButton('Open The Arc', 'text')
+    .setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + (path || '/dashboard')).setOpenAs(CardService.OpenAs.FULL_SIZE));
+}
+
+/** Action that opens the task / opportunity form, carrying the email context (empty on the home card). */
+function formAction(mode, ctx) {
+  ctx = ctx || {};
+  return CardService.newAction().setFunctionName('showCreateTaskForm').setParameters({
+    mode:        mode,
+    subject:     ctx.subject     || '',
+    senderName:  ctx.senderName  || '',
+    senderEmail: ctx.senderEmail || '',
+    bodySnippet: ctx.bodySnippet || '',
+    threadUrl:   ctx.threadUrl   || ''
+  });
+}
+
+
+// ─── Welcome (home) card ─────────────────────────────────────────────────────
 
 /**
- * Builds the home card shown when the add-on icon is clicked.
- * This is the extension point — add new action buttons here for future features.
+ * Home card: personalized welcome, counts linking to My Tasks / My Opportunities / CRM Contacts,
+ * and quick create actions. Counts come from GET /api/addon/summary; if it fails the rows still link.
+ */
+function buildWelcomeCard() {
+  var s = null;
+  try { s = arcApiGet('/api/addon/summary'); } catch (err) { /* rows render without counts */ }
+  var first = s && s.name ? String(s.name).split(/\s+/)[0] : '';
+  var count = function(n, one, many) { return s ? '<b>' + n + '</b> ' + (n === 1 ? one : many) : 'Open'; };
+
+  var nav = CardService.newCardSection()
+    .addWidget(CardService.newTextParagraph().setText('<b>' + (first ? 'Welcome, ' + escapeHtml(first) : 'Welcome') + '</b>'))
+    .addWidget(CardService.newDecoratedText().setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.CONFIRMATION_NUMBER_ICON))
+      .setTopLabel('My Tasks').setText(s ? count(s.tasks, 'open task', 'open tasks') : 'Open My Tasks')
+      .setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/my-tasks')))
+    .addWidget(CardService.newDecoratedText().setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.DOLLAR))
+      .setTopLabel('My Opportunities').setText(s ? count(s.opportunities, 'open opportunity', 'open opportunities') : 'Open My Opportunities')
+      .setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/sales/opportunities')))
+    .addWidget(CardService.newDecoratedText().setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.PERSON))
+      .setTopLabel('CRM Contacts').setText(s ? count(s.contacts, 'contact', 'contacts') : 'Open CRM Contacts')
+      .setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/sales/contacts')));
+
+  var quick = CardService.newCardSection().setHeader('Quick actions')
+    .addWidget(CardService.newButtonSet()
+      .addButton(arcButton('Create Task', 'primary').setOnClickAction(formAction('task')))
+      .addButton(arcButton('Create Opportunity', 'outline').setOnClickAction(formAction('opp'))))
+    .addWidget(arcOpenButton());
+
+  return CardService.newCardBuilder()
+    .addSection(arcBannerSection())
+    .addSection(nav)
+    .addSection(quick)
+    .build();
+}
+
+
+// ─── Email (contextual) card ─────────────────────────────────────────────────
+
+/**
+ * Card shown when a message is open: subject + sender, actions (Quick Save primary, the rest secondary),
+ * then the CRM matches for the people on the thread.
  *
  * @param {string} subject     Email subject (pre-fill for task title)
  * @param {string} senderName  Sender display name
@@ -84,95 +179,34 @@ function buildHomePage(e) {
  * @param {string} threadUrl   Direct link to this Gmail thread
  * @param {Array}  people      [{name, email}] everyone on the thread except you and your colleagues
  */
-function buildHomeCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people) {
-  var hasEmail = subject !== '';
+function buildEmailCard(subject, senderName, senderEmail, bodySnippet, threadUrl, people) {
+  var ctx = { subject: subject, senderName: senderName, senderEmail: senderEmail, bodySnippet: bodySnippet, threadUrl: threadUrl };
 
-  var card = CardService.newCardBuilder();
+  var card = CardService.newCardBuilder().addSection(arcBannerSection());
 
-  // ── Header ────────────────────────────────────────────────────────────────
-  card.setHeader(
-    CardService.newCardHeader()
-      .setTitle('The Arc')
-      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
-      .setImageStyle(CardService.ImageStyle.SQUARE)
+  // Subject and sender: what this email is.
+  card.addSection(
+    CardService.newCardSection()
+      .addWidget(CardService.newDecoratedText().setTopLabel('Subject').setText('<b>' + escapeHtml(subject || '(no subject)') + '</b>').setWrapText(true))
+      .addWidget(CardService.newDecoratedText().setTopLabel('From')
+        .setText(escapeHtml(senderName || senderEmail))
+        .setBottomLabel(senderName ? senderEmail : '').setWrapText(true))
   );
 
-  // ── Email header (like a message preview: who it's from, what it's about) ──
-  if (hasEmail) {
-    card.addSection(
-      CardService.newCardSection().addWidget(
-        CardService.newDecoratedText()
-          .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.EMAIL))
-          .setText('<b>' + (senderName ? 'Email From ' + escapeHtml(senderName) : 'Email From ' + escapeHtml(senderEmail)) + '</b>')
-          .setBottomLabel(subject || '(no subject)')
-          .setWrapText(true)
-      )
-    );
-  }
-
-  // ── People in this thread ─────────────────────────────────────────────────
-  if (people && people.length) {
-    card.addSection(buildPeopleSection(people, {
-      subject: subject, senderName: senderName, senderEmail: senderEmail, bodySnippet: bodySnippet, threadUrl: threadUrl
-    }));
-  }
-
-  // ── Actions Section ──────────────────────────────────────────────────────
-  var actionSection = CardService.newCardSection()
-    .setHeader(hasEmail ? 'Create from This Email' : 'Quick Actions');
-
-  var createTaskAction = CardService.newAction()
-    .setFunctionName('showCreateTaskForm')
-    .setParameters({
-      subject:     subject,
-      senderName:  senderName,
-      senderEmail: senderEmail,
-      bodySnippet: bodySnippet,
-      threadUrl:   threadUrl
-    });
-
-  // Quick Save: one tap, task with smart defaults, no form
-  if (hasEmail) {
-    actionSection.addWidget(
-      arcButton('Quick Save as Task', 'primary')
-        .setOnClickAction(
-          CardService.newAction()
-            .setFunctionName('handleQuickSave')
-            .setParameters({
-              subject:     subject,
-              senderName:  senderName,
-              senderEmail: senderEmail,
-              bodySnippet: bodySnippet,
-              threadUrl:   threadUrl
-            })
-        )
-    );
-  }
-
-  // Create Task button (opens the form so you can edit first)
-  actionSection.addWidget(
-    arcButton(hasEmail ? 'Create Task (edit first)' : 'Create Task', 'outline')
-      .setOnClickAction(createTaskAction)
+  // Actions: Quick Save is the one primary; the others are outlined.
+  card.addSection(
+    CardService.newCardSection()
+      .addWidget(arcButton('Quick Save as Task', 'primary')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleQuickSave').setParameters(ctx)))
+      .addWidget(CardService.newButtonSet()
+        .addButton(arcButton('Create Task', 'outline').setOnClickAction(formAction('task', ctx)))
+        .addButton(arcButton('Create Opportunity', 'outline').setOnClickAction(formAction('opp', ctx))))
   );
 
-  actionSection.addWidget(
-    arcButton('Create Opportunity', 'outline')
-      .setOnClickAction(
-        CardService.newAction()
-          .setFunctionName('showCreateTaskForm')
-          .setParameters({
-            mode:        'opp',
-            subject:     subject,
-            senderName:  senderName,
-            senderEmail: senderEmail,
-            bodySnippet: bodySnippet,
-            threadUrl:   threadUrl
-          })
-      )
-  );
+  // CRM: matched contacts and companies (with links) plus "Add New" for the rest.
+  if (people && people.length) card.addSection(buildPeopleSection(people, ctx));
 
-  card.addSection(actionSection);
-
+  card.addSection(CardService.newCardSection().addWidget(arcOpenButton()));
   return card.build();
 }
 
@@ -241,49 +275,55 @@ function ctxFromParams(p) {
   };
 }
 
-/** One row per person: matched contact / customer, or an "Add New" button. */
+/**
+ * CRM section for the people on the thread: matched contacts (with their company, each linked to its Arc
+ * record) first, then people not in The Arc with an "Add New" button.
+ */
 function buildPeopleSection(people, ctx) {
-  var section = CardService.newCardSection().setHeader('People in this thread');
+  var section = CardService.newCardSection().setHeader('In The Arc');
   ctx.people = people;
 
   var matches = {};
   var lookupFailed = false;
-  var lookupError = '';
   try {
     arcApiPost('/api/addon/lookup', { emails: people.map(function(p) { return p.email; }) })
       .matches.forEach(function(m) { matches[m.email] = m; });
   } catch (err) {
     lookupFailed = true;
-    lookupError = err.message;
-  }
-  if (lookupFailed) {
-    section.addWidget(CardService.newTextParagraph().setText('<font color="#b00020">' + escapeHtml(lookupError) + '</font>'));
+    section.addWidget(CardService.newTextParagraph().setText('<font color="#b00020">' + escapeHtml(err.message) + '</font>'));
+    return section;
   }
 
+  var shownCompanies = {};
+  var unmatched = [];
   people.forEach(function(p) {
     var m = matches[p.email] || {};
-    var label = lookupFailed ? 'Not checked'
-      : m.contact  ? 'Contact · ' + (m.customer ? m.customer.name : 'no customer')
-      : m.customer ? 'Customer match · ' + m.customer.name
-      : 'Not in The Arc';
-
-    var row = CardService.newDecoratedText()
-      .setTopLabel(label)
-      .setText(p.name || p.email)
-      .setWrapText(true);
-    if (p.name) row.setBottomLabel(p.email);
-    if (m.customer && m.contact) { // link and button never share a row
-      row.setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + '/sales/customers/' + m.customer.id));
+    if (m.contact) {
+      section.addWidget(arcRow(CardService.Icon.PERSON, 'Contact', m.contact.name || p.name || p.email,
+        p.email, ARC_BASE_URL + '/sales/contacts/' + m.contact.id));
     }
-    if (!lookupFailed && !m.contact) {
-      row.setButton(
+    if (m.customer && !shownCompanies[m.customer.id]) {
+      shownCompanies[m.customer.id] = true;
+      section.addWidget(arcRow(CardService.Icon.STORE, 'Company', m.customer.name, '',
+        ARC_BASE_URL + '/sales/customers/' + m.customer.id));
+    }
+    if (!m.contact) unmatched.push({ p: p, m: m });
+  });
+
+  unmatched.forEach(function(u) {
+    var p = u.p, m = u.m;
+    var row = CardService.newDecoratedText()
+      .setTopLabel(m.customer ? 'Not a contact yet · ' + m.customer.name : 'Not in The Arc')
+      .setText(escapeHtml(p.name || p.email))
+      .setWrapText(true)
+      .setButton(
         arcButton('Add New', 'outline')
           .setOnClickAction(
             CardService.newAction().setFunctionName('showAddPersonForm')
               .setParameters(ctxParams(ctx, { pName: p.name, pEmail: p.email, pCompany: m.customer ? m.customer.name : '', pCustomerId: m.customer ? m.customer.id : '' }))
           )
       );
-    }
+    if (p.name) row.setBottomLabel(p.email);
     section.addWidget(row);
   });
   return section;
@@ -324,8 +364,7 @@ function pushAddPerson(ctx, person, results, replace, sameName) {
     );
 
   var card = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Add Person').setSubtitle('The Arc — Arcon Tools')
-      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+    .setHeader(arcHeader('Add Person'))
     .addSection(section);
 
   if (results) {
@@ -411,7 +450,7 @@ function addPersonTo(ctx, person, customerId) {
     });
     msg = r.contact_error ? 'Company created, but no contact was added: ' + r.contact_error : 'Company and contact added.';
   }
-  var home = buildHomeCard(ctx.subject, ctx.senderName, ctx.senderEmail, ctx.bodySnippet, ctx.threadUrl, ctx.people);
+  var home = buildEmailCard(ctx.subject, ctx.senderName, ctx.senderEmail, ctx.bodySnippet, ctx.threadUrl, ctx.people);
   return CardService.newActionResponseBuilder()
     .setNotification(CardService.newNotification().setText(msg))
     .setNavigation(CardService.newNavigation().popToRoot().updateCard(home))
@@ -801,11 +840,7 @@ function buildTaskForm(state) {
 
   var card = CardService.newCardBuilder()
     .setHeader(
-      CardService.newCardHeader()
-        .setTitle(isOpp ? 'Create Opportunity' : 'Create Task')
-        .setSubtitle('The Arc — Arcon Tools')
-        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
-        .setImageStyle(CardService.ImageStyle.SQUARE)
+      arcHeader(isOpp ? 'Create Opportunity' : 'Create Task')
     )
     .addSection(linkSection);
 
@@ -924,8 +959,7 @@ function subFormResponse(title, section, submitFn, submitLabel, state, extraSect
     );
 
   var card = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle(title).setSubtitle('The Arc — Arcon Tools')
-      .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+    .setHeader(arcHeader(title))
     .addSection(section);
   if (extraSection) card.addSection(extraSection);
   card = card.addSection(CardService.newCardSection().addWidget(buttons)).build();
@@ -1025,8 +1059,7 @@ function handleCreateOpportunity(e) {
     });
 
     var card = CardService.newCardBuilder()
-      .setHeader(CardService.newCardHeader().setTitle('Opportunity Created!').setSubtitle('The Arc — Arcon Tools')
-        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png').setImageStyle(CardService.ImageStyle.SQUARE))
+      .setHeader(arcHeader('Opportunity Created!'))
       .addSection(CardService.newCardSection().addWidget(
         CardService.newDecoratedText().setTopLabel(result.duplicate ? '✓ Already created a moment ago' : '✓ Opportunity Created').setText(result.opportunity.name).setWrapText(true)))
       .addSection(CardService.newCardSection().addWidget(
@@ -1138,14 +1171,7 @@ function buildTaskSuccessCard(task, label, params) {
         .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.CONFIRMATION_NUMBER_ICON))
     );
 
-  var actionSection = CardService.newCardSection();
-  actionSection.addWidget(
-    CardService.newTextParagraph()
-      .setText('<font color="#666"><i>Your task is now in The Arc. You can view it, link it to opportunities, and manage it with your team.</i></font>')
-  );
-
-  var nextStepsSection = CardService.newCardSection()
-    .setHeader('What\'s Next?');
+  var nextStepsSection = CardService.newCardSection();
 
   var buttonSet = CardService.newButtonSet()
     .addButton(
@@ -1179,14 +1205,9 @@ function buildTaskSuccessCard(task, label, params) {
 
   return CardService.newCardBuilder()
     .setHeader(
-      CardService.newCardHeader()
-        .setTitle('Task Created!')
-        .setSubtitle('The Arc — Arcon Tools')
-        .setImageUrl('https://thearc.arconinc.com/the-arc-addon-icon.png')
-        .setImageStyle(CardService.ImageStyle.SQUARE)
+      arcHeader('Task Created!')
     )
     .addSection(successSection)
-    .addSection(actionSection)
     .addSection(nextStepsSection)
     .build();
 }
