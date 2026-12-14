@@ -110,7 +110,7 @@ function arcRow(icon, topLabel, text, bottomLabel, url) {
 
 /** "Open The Arc" link button, optionally deep-linked. */
 function arcOpenButton(path) {
-  return arcButton('Open The Arc', 'text')
+  return arcButton('Open The Arc ↗', 'text')
     .setOpenLink(CardService.newOpenLink().setUrl(ARC_BASE_URL + (path || '/dashboard')).setOpenAs(CardService.OpenAs.FULL_SIZE));
 }
 
@@ -169,8 +169,8 @@ function buildWelcomeCard() {
 // ─── Email (contextual) card ─────────────────────────────────────────────────
 
 /**
- * Card shown when a message is open: subject + sender, actions (Quick Save primary, the rest secondary),
- * then the CRM matches for the people on the thread.
+ * Card shown when a message is open: sender over subject, the CRM matches for the people on the thread,
+ * then actions (Quick Save primary, the rest secondary).
  *
  * @param {string} subject     Email subject (pre-fill for task title)
  * @param {string} senderName  Sender display name
@@ -184,29 +184,37 @@ function buildEmailCard(subject, senderName, senderEmail, bodySnippet, threadUrl
 
   var card = CardService.newCardBuilder().addSection(arcBannerSection());
 
-  // Subject and sender: what this email is.
+  // What this email is: sender (bold) over the subject.
   card.addSection(
-    CardService.newCardSection()
-      .addWidget(CardService.newDecoratedText().setTopLabel('Subject').setText('<b>' + escapeHtml(subject || '(no subject)') + '</b>').setWrapText(true))
-      .addWidget(CardService.newDecoratedText().setTopLabel('From')
-        .setText(escapeHtml(senderName || senderEmail))
-        .setBottomLabel(senderName ? senderEmail : '').setWrapText(true))
-  );
-
-  // Actions: Quick Save is the one primary; the others are outlined.
-  card.addSection(
-    CardService.newCardSection()
-      .addWidget(arcButton('Quick Save as Task', 'primary')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleQuickSave').setParameters(ctx)))
-      .addWidget(CardService.newButtonSet()
-        .addButton(arcButton('Create Task', 'outline').setOnClickAction(formAction('task', ctx)))
-        .addButton(arcButton('Create Opportunity', 'outline').setOnClickAction(formAction('opp', ctx))))
+    CardService.newCardSection().addWidget(
+      CardService.newDecoratedText()
+        .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.EMAIL))
+        .setText('<b>Email from ' + escapeHtml(senderName || senderEmail) + '</b>')
+        .setBottomLabel(subject || '(no subject)')
+        .setWrapText(true)
+    )
   );
 
   // CRM: matched contacts and companies (with links) plus "Add New" for the rest.
   if (people && people.length) card.addSection(buildPeopleSection(people, ctx));
 
-  card.addSection(CardService.newCardSection().addWidget(arcOpenButton()));
+  // Actions: Quick Save is the one primary; the others are outlined.
+  card.addSection(
+    CardService.newCardSection().setHeader('Create from email')
+      .addWidget(arcButton('Quick Save as Task', 'primary')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleQuickSave').setParameters(ctx)))
+      .addWidget(CardService.newTextParagraph().setText(arcMuted('Save this email directly to My Tasks.')))
+      .addWidget(arcButton('Create Task', 'outline').setOnClickAction(formAction('task', ctx)))
+      .addWidget(CardService.newTextParagraph().setText(arcMuted('Edit details before saving.')))
+      .addWidget(arcButton('Create Opportunity', 'outline').setOnClickAction(formAction('opp', ctx)))
+      .addWidget(CardService.newTextParagraph().setText(arcMuted('Add a new CRM opportunity.')))
+  );
+
+  card.addSection(
+    CardService.newCardSection()
+      .addWidget(CardService.newButtonSet().addButton(arcOpenButton()))
+      .addWidget(CardService.newTextParagraph().setText(arcMuted('Arcon Solutions · Internal Workspace')))
+  );
   return card.build();
 }
 
@@ -280,16 +288,14 @@ function ctxFromParams(p) {
  * record) first, then people not in The Arc with an "Add New" button.
  */
 function buildPeopleSection(people, ctx) {
-  var section = CardService.newCardSection().setHeader('In The Arc');
+  var section = CardService.newCardSection().setHeader('CRM · Contacts');
   ctx.people = people;
 
   var matches = {};
-  var lookupFailed = false;
   try {
     arcApiPost('/api/addon/lookup', { emails: people.map(function(p) { return p.email; }) })
       .matches.forEach(function(m) { matches[m.email] = m; });
   } catch (err) {
-    lookupFailed = true;
     section.addWidget(CardService.newTextParagraph().setText('<font color="#b00020">' + escapeHtml(err.message) + '</font>'));
     return section;
   }
@@ -298,16 +304,30 @@ function buildPeopleSection(people, ctx) {
   var unmatched = [];
   people.forEach(function(p) {
     var m = matches[p.email] || {};
-    if (m.contact) {
-      section.addWidget(arcRow(CardService.Icon.PERSON, 'Contact', m.contact.name || p.name || p.email,
-        p.email, ARC_BASE_URL + '/sales/contacts/' + m.contact.id));
+    if (!m.contact) { unmatched.push({ p: p, m: m }); return; }
+    var contactUrl = ARC_BASE_URL + '/sales/contacts/' + m.contact.id;
+    section.addWidget(
+      CardService.newDecoratedText()
+        .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.PERSON))
+        .setText('<b>' + escapeHtml(m.contact.name || p.name || p.email) + '</b>')
+        .setBottomLabel(p.email + '\n<font color="#188038">Existing CRM contact</font>')
+        .setWrapText(true));
+    var buttons = CardService.newButtonSet()
+      .addButton(arcButton('View contact', 'outline').setOpenLink(CardService.newOpenLink().setUrl(contactUrl)));
+    if (m.customer) {
+      var companyUrl = ARC_BASE_URL + '/sales/customers/' + m.customer.id;
+      if (!shownCompanies[m.customer.id]) {
+        shownCompanies[m.customer.id] = true;
+        section.addWidget(
+          CardService.newDecoratedText()
+            .setStartIcon(CardService.newIconImage().setIcon(CardService.Icon.STORE))
+            .setText('<b>' + escapeHtml(m.customer.name) + '</b>')
+            .setBottomLabel(m.customer.location || '')
+            .setWrapText(true));
+      }
+      buttons.addButton(arcButton('View company', 'outline').setOpenLink(CardService.newOpenLink().setUrl(companyUrl)));
     }
-    if (m.customer && !shownCompanies[m.customer.id]) {
-      shownCompanies[m.customer.id] = true;
-      section.addWidget(arcRow(CardService.Icon.STORE, 'Company', m.customer.name, '',
-        ARC_BASE_URL + '/sales/customers/' + m.customer.id));
-    }
-    if (!m.contact) unmatched.push({ p: p, m: m });
+    section.addWidget(buttons);
   });
 
   unmatched.forEach(function(u) {

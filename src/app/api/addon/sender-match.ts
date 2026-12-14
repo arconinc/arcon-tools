@@ -7,7 +7,7 @@ const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.
 
 export interface SenderMatch {
   contact: { id: string; name: string } | null
-  customer: { id: string; name: string } | null
+  customer: { id: string; name: string; location: string } | null
   matchedBy: 'contact' | 'domain' | null
 }
 
@@ -22,11 +22,14 @@ export function domainListHas(list: string | null | undefined, domain: string): 
   return (list ?? '').toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^@/, '')).includes(domain)
 }
 
+const place = (c: { billing_city?: string | null; billing_state?: string | null }) =>
+  [c.billing_city, c.billing_state].filter(Boolean).join(', ')
+
 export async function findSenderMatch(admin: Admin, email: string): Promise<SenderMatch> {
   // 1. Exact contact email → contact + its customer
   const { data: contact } = await admin
     .from('crm_contacts')
-    .select('id, first_name, last_name, customer_id, crm_customers(id, name, deleted_at)')
+    .select('id, first_name, last_name, customer_id, crm_customers(id, name, billing_city, billing_state, deleted_at)')
     .ilike('email', email)
     .is('deleted_at', null)
     .not('customer_id', 'is', null)
@@ -37,7 +40,7 @@ export async function findSenderMatch(admin: Admin, email: string): Promise<Send
     const cust = (contact as any).crm_customers
     return {
       contact: { id: contact.id, name: [contact.first_name, contact.last_name].filter(Boolean).join(' ') },
-      customer: cust && !cust.deleted_at ? { id: cust.id, name: cust.name } : null,
+      customer: cust && !cust.deleted_at ? { id: cust.id, name: cust.name, location: place(cust) } : null,
       matchedBy: 'contact',
     }
   }
@@ -48,13 +51,13 @@ export async function findSenderMatch(admin: Admin, email: string): Promise<Send
 
   const { data: custs } = await admin
     .from('crm_customers')
-    .select('id, name, email_domains')
+    .select('id, name, email_domains, billing_city, billing_state')
     .is('deleted_at', null)
     .ilike('email_domains', `%${domain}%`)
     .limit(20)
 
   const hit = (custs ?? []).find((c: any) => domainListHas(c.email_domains, domain))
   return hit
-    ? { contact: null, customer: { id: hit.id, name: hit.name }, matchedBy: 'domain' }
+    ? { contact: null, customer: { id: hit.id, name: hit.name, location: place(hit) }, matchedBy: 'domain' }
     : { contact: null, customer: null, matchedBy: null }
 }
