@@ -6,71 +6,17 @@ Internal company intranet / CRM tool for Arcon Inc. Next.js 16 (App Router) + Re
 
 ## Common Commands
 
-```bash
-npm run dev      # dev server on port 3000
-npm run build    # production build
-npm run lint     # ESLint
-npm run release  # interactive release (creates tag, updates releases.json)
-npm test         # Vitest unit tests (src/**/*.test.ts)
-```
+`npm run release` is interactive (creates tag, updates releases.json). `npm test` runs Vitest (`src/**/*.test.ts`).
 
 > **User tests everything.** Do NOT run `npm run build`, `npm run dev`, or lint/typecheck unless explicitly asked. State what changed and what the user should verify.
 
 ## Repository Layout
 
-```
-src/
-  app/
-    api/
-      admin/          # Admin-only mutations — always check is_admin
-      marketing/      # CRM CRUD (customers, contacts, opportunities, tasks, specs, vendors)
-      notifications/  # In-app + email notifications
-      employees/      # Employee directory
-      documents/      # Document library
-      expense-reports/# User-facing expense workflow
-      orders/         # Promobuillit order list + detail
-      tracking/       # Shipment tracking
-      files/signed-url# Role-gated signed URLs for private buckets
-      search/         # GET /api/search — universal site search
-    admin/            # Admin UI (layout.tsx enforces is_admin)
-    marketing/        # CRM pages (contacts, customers, opportunities, tasks, specs)
-    employees/        # Employee directory + profiles
-    documents/        # Document library
-    expense-reports/  # User expense reports
-    my-tasks/         # Cross-department personal task view
-    stores/[id]/      # E-commerce store detail
-    releases/         # Release notes
-    dashboard/        # Main dashboard
-    news/             # News reader
-  components/
-    layout/
-      AppShell.tsx        # Nav, UserContext, StoreContext, FeatureFlagsContext, NotificationBell
-      UniversalSearch.tsx # Top-bar site-wide search (replaced Google Search form)
-      NotificationBell.tsx
-      RoleGate.tsx        # Client-side role guard
-    crm/              # Task board, kanban, modals, quick-edit panel
-    employees/        # EmployeeCard, EmployeeAvatar, OfficeLocationBadge
-    specs/            # VendorSearch typeahead
-    FeatureFlag.tsx   # <FeatureFlag name="key"> — renders only when flag enabled
-  lib/
-    supabase/
-      client.ts       # Browser client (client components only)
-      server.ts       # createClient() — server components + route handlers
-      admin.ts        # createAdminClient() — bypasses RLS, use after auth check only
-    auth/get-effective-user.ts  # Resolves real vs. impersonated user
-    internal-vendors/     # Accounting logins; own access list, no admin bypass or impersonation
-    notifications/
-      registry.ts     # NotificationDefinition + NOTIFICATION_REGISTRY
-      dispatch.ts     # dispatchNotification()
-    permissions.ts    # RESTRICTED_RESOURCES + PRIVATE_BUCKETS (RBAC)
-    access.ts         # hasFileAccess(), requiredRoleFor(), shared doc access helpers
-    search/sources.ts # SearchSource registry + runUniversalSearch()
-    task-constants.ts # CrmTaskDepartment, enums, DEPARTMENT_ROUTES, ROUTE_TO_DEPARTMENT
-    crm/require-user.ts  # requireUser() — auth + admin lookup + impersonation, for CRM route handlers
-    api/respond.ts    # ok/created/unauthorized/forbidden/notFound/badRequest/serverError response helpers
-    hat-catalog/, hat-mockup/  # Hat concepts: Richardson catalog, compositor, agent (docs/plans/richardson-only-hat-catalog-plan-v1.md); hat-concepts/ is saved versions + email
-  types/index.ts      # All shared TypeScript types
-```
+- `src/lib/internal-vendors/` — accounting logins; own access list, no admin bypass or impersonation.
+- `src/lib/hat-catalog/`, `hat-mockup/` — hat concepts: Richardson catalog, compositor, agent (docs/plans/richardson-only-hat-catalog-plan-v1.md); `hat-concepts/` is saved versions + email.
+- `src/types/index.ts` — all shared TypeScript types.
+- `src/components/layout/` — reuse before building: `AppShell` (contexts), `RoleGate` (client role guard), `UniversalSearch`, `NotificationBell`; `src/components/FeatureFlag.tsx` renders only when a flag is on.
+- `gmail-addon/` — Google Apps Script Gmail add-on (CardService; not part of the Next build). Talks to `/api/addon/*` routes, authed with a Google ID token via `requireAddonUser`, not the session. Icon/banner PNGs live in `public/the-arc-addon-*.png`; deploy the app first, then paste the `.gs` files and `appsscript.json` into Apps Script (see its README).
 
 ## Architecture & Conventions
 
