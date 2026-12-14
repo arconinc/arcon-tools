@@ -108,6 +108,16 @@ function arcRow(icon, topLabel, text, bottomLabel, url) {
   return row;
 }
 
+/** Tall tappable row for secondary actions (buttons can't be made taller): icon, purple label, muted caption. */
+function arcActionRow(icon, label, caption, action) {
+  return CardService.newDecoratedText()
+    .setStartIcon(CardService.newIconImage().setIcon(icon))
+    .setText('<font color="' + ARC_PURPLE + '"><b>' + escapeHtml(label) + '</b></font>')
+    .setBottomLabel(caption)
+    .setWrapText(true)
+    .setOnClickAction(action);
+}
+
 /** "Open The Arc" link button, optionally deep-linked. */
 function arcOpenButton(path) {
   return arcButton('Open The Arc ↗', 'text')
@@ -196,7 +206,7 @@ function buildEmailCard(subject, senderName, senderEmail, bodySnippet, threadUrl
   );
 
   // CRM: matched contacts and companies (with links) plus "Add New" for the rest.
-  if (people && people.length) card.addSection(buildPeopleSection(people, ctx));
+  if (people && people.length) card.addSection(buildPeopleSection(people, { subject: subject, senderName: senderName, senderEmail: senderEmail, bodySnippet: bodySnippet, threadUrl: threadUrl }));
 
   // Actions: Quick Save is the one primary; the others are outlined.
   card.addSection(
@@ -204,10 +214,8 @@ function buildEmailCard(subject, senderName, senderEmail, bodySnippet, threadUrl
       .addWidget(arcButton('Quick Save as Task', 'primary')
         .setOnClickAction(CardService.newAction().setFunctionName('handleQuickSave').setParameters(ctx)))
       .addWidget(CardService.newTextParagraph().setText(arcMuted('Save this email directly to My Tasks.')))
-      .addWidget(arcButton('Create Task', 'outline').setOnClickAction(formAction('task', ctx)))
-      .addWidget(CardService.newTextParagraph().setText(arcMuted('Edit details before saving.')))
-      .addWidget(arcButton('Create Opportunity', 'outline').setOnClickAction(formAction('opp', ctx)))
-      .addWidget(CardService.newTextParagraph().setText(arcMuted('Add a new CRM opportunity.')))
+      .addWidget(arcActionRow(CardService.Icon.CONFIRMATION_NUMBER_ICON, 'Create Task', 'Edit details before saving.', formAction('task', ctx)))
+      .addWidget(arcActionRow(CardService.Icon.DOLLAR, 'Create Opportunity', 'Add a new CRM opportunity.', formAction('opp', ctx)))
   );
 
   card.addSection(

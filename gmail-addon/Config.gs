@@ -17,7 +17,7 @@ var ARC_MUTED = '#5b5b66';
  * Branding assets, served from the Arc's /public folder (CardService needs public PNG/JPG URLs, not SVG).
  * Sources: docs/add_on_icon.svg and docs/add_on_banner.svg. Bump ?v= when the art changes (Google caches images).
  */
-var ARC_ICON_URL   = ARC_BASE_URL + '/the-arc-addon-icon.png?v=2';
+var ARC_ICON_URL   = ARC_BASE_URL + '/the-arc-addon-icon.png?v=3';
 var ARC_BANNER_URL = ARC_BASE_URL + '/the-arc-addon-banner.png?v=2';
 
 /** Consumer mail domains: never treated as "your company" when hiding colleagues from the people list. */
