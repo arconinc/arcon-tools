@@ -793,6 +793,8 @@ export interface CrmVendor {
 
 export type CrmRepType = 'inside' | 'outside'
 
+export type CrmAddressType = 'office' | 'home'
+
 export interface CrmContact {
   id: string
   first_name: string
@@ -804,6 +806,8 @@ export interface CrmContact {
   mobile_phone: string | null
   other_phone: string | null
   linkedin: string | null
+  mailing_address_type: CrmAddressType | null
+  other_address_type: CrmAddressType | null
   mailing_address1: string | null
   mailing_address2: string | null
   mailing_city: string | null

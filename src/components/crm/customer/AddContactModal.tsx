@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
+import { NewContactAddresses } from '@/components/crm/contact/NewContactAddresses'
+import { filledFields } from '@/lib/crm/contact-address'
 
 type ContactForm = {
   first_name: string
@@ -23,6 +25,7 @@ type Props = {
 
 export function AddContactModal({ open, customerId, onClose, onContactAdded }: Props) {
   const [form, setForm] = useState<ContactForm>(EMPTY_FORM)
+  const [address, setAddress] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,6 +35,7 @@ export function AddContactModal({ open, customerId, onClose, onContactAdded }: P
 
   function handleClose() {
     setForm(EMPTY_FORM)
+    setAddress({})
     setError(null)
     onClose()
   }
@@ -48,12 +52,13 @@ export function AddContactModal({ open, customerId, onClose, onContactAdded }: P
       const res = await fetch('/api/marketing/contacts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, customer_id: customerId }),
+        body: JSON.stringify({ ...form, ...filledFields(address), customer_id: customerId }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error ?? 'Failed to create contact'); return }
       onContactAdded(data)
       setForm(EMPTY_FORM)
+      setAddress({})
       onClose()
     } finally {
       setSaving(false)
@@ -65,7 +70,7 @@ export function AddContactModal({ open, customerId, onClose, onContactAdded }: P
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={handleClose}>
-      <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-semibold text-slate-800 mb-4">Add Contact</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
@@ -102,6 +107,7 @@ export function AddContactModal({ open, customerId, onClose, onContactAdded }: P
               ))}
             </select>
           </div>
+          <NewContactAddresses values={address} onChange={(k, v) => setAddress(p => ({ ...p, [k]: v }))} />
           {error && <div className="text-xs text-red-600">{error}</div>}
           <div className="flex gap-2 pt-1">
             <button type="submit" disabled={saving}
