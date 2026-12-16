@@ -18,7 +18,7 @@ import { CrmNotesList } from '@/components/crm/CrmNotesList'
 import type { CrmNote } from '@/lib/crm/notes'
 import type { PlacesAddress } from '@/lib/google-places'
 import { buildGmailSearchUrl } from '@/lib/gmail-search'
-import { ADDRESS_TYPE_LABELS, addressHeading, filledFields } from '@/lib/crm/contact-address'
+import { ADDRESS_TYPE_LABELS, addressHeading, filledFields, hasAnyAddress } from '@/lib/crm/contact-address'
 import { NewContactAddresses } from '@/components/crm/contact/NewContactAddresses'
 
 type DropdownUser = { id: string; display_name: string; email: string }
@@ -192,7 +192,7 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
   }
 
   function copyEditAddress(from: 'mailing' | 'other', to: 'mailing' | 'other') {
-    const fields = ['address1', 'address2', 'city', 'state', 'zip', 'country'] as const
+    const fields = ['address_type', 'address1', 'address2', 'city', 'state', 'zip', 'country'] as const
     fields.forEach((field) => {
       handleEditChange(`${to}_${field}`, (ef[`${from}_${field}` as keyof ContactDetail] as string) ?? '')
     })
@@ -355,7 +355,7 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
   }
 
   const ef = editForm as Partial<ContactDetail>
-  const hasAddress = !!(contact.mailing_address1 || contact.mailing_city || contact.other_address1 || contact.other_city)
+  const hasAddress = hasAnyAddress(contact)
   const gmailSearchUrl = buildGmailSearchUrl([contact.email])
 
   return (
@@ -522,10 +522,10 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
                           <div className="grid grid-cols-2 gap-3">
                             <div className="col-span-2">
                               <div className="flex items-baseline justify-between gap-2 mb-0.5">
-                                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Address Type</label>
+                                <label htmlFor="mailing_address_type" className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Address Type</label>
                                 <button type="button" onClick={() => copyEditAddress('other', 'mailing')} className="text-xs font-medium text-purple-700 hover:underline whitespace-nowrap">Copy other address</button>
                               </div>
-                              <select value={(ef.mailing_address_type as string) ?? ''} onChange={(e) => handleEditChange('mailing_address_type', e.target.value)}
+                              <select id="mailing_address_type" value={(ef.mailing_address_type as string) ?? ''} onChange={(e) => handleEditChange('mailing_address_type', e.target.value)}
                                 className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
                                 <option value="">— Not set —</option>
                                 {Object.entries(ADDRESS_TYPE_LABELS).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
@@ -569,10 +569,10 @@ export function ContactDetailView({ id, onClose, modal = false, prefill }: { id:
                           <div className="grid grid-cols-2 gap-3">
                             <div className="col-span-2">
                               <div className="flex items-baseline justify-between gap-2 mb-0.5">
-                                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Address Type</label>
+                                <label htmlFor="other_address_type" className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Address Type</label>
                                 <button type="button" onClick={() => copyEditAddress('mailing', 'other')} className="text-xs font-medium text-purple-700 hover:underline whitespace-nowrap">Copy other address</button>
                               </div>
-                              <select value={(ef.other_address_type as string) ?? ''} onChange={(e) => handleEditChange('other_address_type', e.target.value)}
+                              <select id="other_address_type" value={(ef.other_address_type as string) ?? ''} onChange={(e) => handleEditChange('other_address_type', e.target.value)}
                                 className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
                                 <option value="">— Not set —</option>
                                 {Object.entries(ADDRESS_TYPE_LABELS).map(([v, label]) => <option key={v} value={v}>{label}</option>)}

@@ -30,8 +30,8 @@ export function NewContactAddresses({ values, onChange }: {
             <option value="">— Select type —</option>
             {Object.entries(ADDRESS_TYPE_LABELS).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
-          {field(`${slot}_address1`, 'Address 1', 'col-span-2')}
-          {field(`${slot}_address2`, 'Address 2', 'col-span-2')}
+          {field(`${slot}_address1`, 'Street', 'col-span-2')}
+          {field(`${slot}_address2`, 'Apt / Suite', 'col-span-2')}
           {field(`${slot}_city`, 'City')}
           {field(`${slot}_state`, 'State')}
           {field(`${slot}_zip`, 'ZIP')}
