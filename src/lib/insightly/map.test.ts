@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   htmlToText,
+  streetFill,
   parseUsDate,
   tagNames,
   mapNote,
@@ -264,5 +265,19 @@ describe('mapOrganisation email domains', () => {
     expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: ['a.com', 'b.com'] }).row.email_domains).toBe('a.com, b.com')
     expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: [{ EMAIL_DOMAIN_ID: 2, EMAIL_DOMAIN: 'c.gov' }] }).row.email_domains).toBe('c.gov')
     expect(mapOrganisation({ ORGANISATION_ID: 1, EMAILDOMAINS: [] }).row.email_domains).toBeNull()
+  })
+})
+
+describe('streetFill', () => {
+  const c = { CONTACT_ID: 1, ADDRESS_MAIL_STREET: '1 Main St\r\nSuite 2', ADDRESS_MAIL_CITY: 'Austin', ADDRESS_MAIL_POSTCODE: '78701-1234', CUSTOMFIELDS: [] }
+
+  it('fills a blank street as one line', () => {
+    expect(streetFill({ mailing_address1: null, mailing_city: 'austin', mailing_zip: '78701' }, c).fills).toEqual({ mailing_address1: '1 Main St, Suite 2' })
+  })
+  it('never overwrites a street Arc has', () => {
+    expect(streetFill({ mailing_address1: '9 Elm' }, c)).toEqual({ fills: {}, conflicts: [] })
+  })
+  it('reports a conflict when Arc has a different city', () => {
+    expect(streetFill({ mailing_city: 'Dallas' }, c)).toEqual({ fills: {}, conflicts: ['mailing'] })
   })
 })
