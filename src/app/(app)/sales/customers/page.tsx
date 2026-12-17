@@ -11,7 +11,7 @@ import { useDetailModal } from '@/hooks/useDetailModal'
 import { CustomerDetailView } from '@/components/crm/customer/CustomerDetailView'
 import { parseCustomerPrefs, DEFAULT_CUSTOMER_PREFS, type CustomerGridPrefs } from '@/lib/crm/customer-grid-prefs'
 import { useSalesRepOptions } from '@/hooks/useSalesRepOptions'
-import { resolveRepFilter } from '@/lib/crm/customer-rep-filter'
+import { resolveRepFilter, withMissingOptions } from '@/lib/crm/customer-rep-filter'
 
 const PAGE_SIZE = 50
 const PREFS_KEY_PREFIX = 'customerGridPrefs:'
@@ -106,7 +106,7 @@ export default function CustomersPage() {
   const [repFilter, setRepFilter] = useState<string[]>([])
   const [sort, setSort] = useState<CustomerGridPrefs['sort']>(DEFAULT_CUSTOMER_PREFS.sort)
   const [page, setPage] = useState(1)
-  const { options: repOptions, teamMembers } = useSalesRepOptions()
+  const { options: repOptions, teamMembers, failed: repsFailed } = useSalesRepOptions()
 
   useEffect(() => {
     fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
@@ -253,7 +253,7 @@ export default function CustomersPage() {
             label="Filter by status"
           />
           <MultiSelect
-            options={repOptions}
+            options={teamMembers ? withMissingOptions(repOptions, repFilter) : repOptions}
             value={repFilter}
             onChange={setRepFilter}
             placeholder="All Reps / Teams"
@@ -269,6 +269,12 @@ export default function CustomersPage() {
             />
           )}
         </div>
+
+        {repsFailed && (
+          <p role="alert" className="mb-3 text-sm font-semibold text-red-700">
+            Couldn&apos;t load sales reps and teams, so that filter may be wrong. Reload the page to try again.
+          </p>
+        )}
 
         <DataTable
           rows={customers}

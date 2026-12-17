@@ -16,3 +16,13 @@ export function resolveRepFilter(selected: string[], teamMembers: Record<string,
   )
   return selected.length > 0 && ids.size === 0 ? [NO_ONE] : [...ids]
 }
+
+/** Adds an option for any saved selection no longer on the list, so it still shows as a removable chip. */
+export function withMissingOptions(options: { value: string; label: string }[], selected: string[]) {
+  const known = new Set(options.map((o) => o.value))
+  const missing = selected.filter((v) => !known.has(v)).map((value) => ({
+    value,
+    label: SALES_TEAMS.find((t) => teamValue(t.key) === value)?.label ?? 'Unavailable rep',
+  }))
+  return [...options, ...missing]
+}
