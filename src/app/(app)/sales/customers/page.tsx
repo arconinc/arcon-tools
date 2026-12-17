@@ -142,7 +142,7 @@ export default function CustomersPage() {
   // Reset to page 1 when filters change
   useEffect(() => {
     setPage(1)
-  }, [search, status, tagFilter, repFilter])
+  }, [search, status, tagFilter, repFilter, sort])
 
   // Fetch when page or filters change (debounced)
   useEffect(() => {
