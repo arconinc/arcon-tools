@@ -10,6 +10,8 @@ import { useGridPrefs } from '@/hooks/useGridPrefs'
 import { useDetailModal } from '@/hooks/useDetailModal'
 import { CustomerDetailView } from '@/components/crm/customer/CustomerDetailView'
 import { parseCustomerPrefs, DEFAULT_CUSTOMER_PREFS, type CustomerGridPrefs } from '@/lib/crm/customer-grid-prefs'
+import { useSalesRepOptions } from '@/hooks/useSalesRepOptions'
+import { resolveRepFilter } from '@/lib/crm/customer-rep-filter'
 
 const PAGE_SIZE = 50
 const PREFS_KEY_PREFIX = 'customerGridPrefs:'
@@ -101,16 +103,19 @@ export default function CustomersPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusFilter>('Active')
   const [tagFilter, setTagFilter] = useState<string[]>([])
+  const [repFilter, setRepFilter] = useState<string[]>([])
   const [sort, setSort] = useState<CustomerGridPrefs['sort']>(DEFAULT_CUSTOMER_PREFS.sort)
   const [page, setPage] = useState(1)
+  const { options: repOptions, teamMembers } = useSalesRepOptions()
+
   useEffect(() => {
     fetch('/api/marketing/tags').then((r) => r.json()).then((d) => { if (Array.isArray(d)) setAllTags(d) })
   }, [])
 
   const { ready: prefsReady } = useGridPrefs(
     PREFS_KEY_PREFIX, parseCustomerPrefs,
-    { search, status, tags: tagFilter, sort } satisfies CustomerGridPrefs,
-    (p) => { setSearch(p.search); setStatus(p.status); setTagFilter(p.tags); setSort(p.sort) },
+    { search, status, tags: tagFilter, reps: repFilter, sort } satisfies CustomerGridPrefs,
+    (p) => { setSearch(p.search); setStatus(p.status); setTagFilter(p.tags); setRepFilter(p.reps); setSort(p.sort) },
   )
 
   const fetchCustomers = useCallback(async (currentPage: number) => {
@@ -119,6 +124,7 @@ export default function CustomersPage() {
     if (search) params.set('search', search)
     if (status) params.set('status', status)
     if (tagFilter.length > 0) params.set('tag_id', tagFilter.join(','))
+    if (repFilter.length > 0 && teamMembers) params.set('assigned_to', resolveRepFilter(repFilter, teamMembers).join(','))
     params.set('sort', sort.key)
     params.set('dir', sort.direction)
     params.set('page', String(currentPage))
@@ -131,19 +137,20 @@ export default function CustomersPage() {
     } finally {
       setLoading(false)
     }
-  }, [search, status, tagFilter, sort])
+  }, [search, status, tagFilter, repFilter, teamMembers, sort])
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setPage(1)
-  }, [search, status, tagFilter])
+  }, [search, status, tagFilter, repFilter])
 
   // Fetch when page or filters change (debounced)
   useEffect(() => {
-    if (!prefsReady) return
+    // A saved team filter can't be expanded until members load.
+    if (!prefsReady || (repFilter.length > 0 && !teamMembers)) return
     const t = setTimeout(() => fetchCustomers(page), 300)
     return () => clearTimeout(t)
-  }, [fetchCustomers, page, prefsReady])
+  }, [fetchCustomers, page, prefsReady, repFilter, teamMembers])
 
   const { openId, open: openDetail, close: closeDetail } = useDetailModal(() => fetchCustomers(page))
 
@@ -245,6 +252,13 @@ export default function CustomersPage() {
             onChange={setStatus}
             label="Filter by status"
           />
+          <MultiSelect
+            options={repOptions}
+            value={repFilter}
+            onChange={setRepFilter}
+            placeholder="All Reps / Teams"
+            label="Filter by sales rep or team"
+          />
           {allTags.length > 0 && (
             <MultiSelect
               options={allTags.map((t): MultiSelectOption => ({ value: t.id, label: t.name, color: t.color }))}
@@ -260,7 +274,7 @@ export default function CustomersPage() {
           rows={customers}
           columns={customerColumns}
           loading={loading}
-          emptyMessage={search || status || tagFilter ? 'No customers match your filters.' : 'No customers yet. Create one to get started.'}
+          emptyMessage={search || status || tagFilter.length || repFilter.length ? 'No customers match your filters.' : 'No customers yet. Create one to get started.'}
           getRowKey={(customer) => customer.id}
           onRowClick={(customer) => openDetail(customer.id)}
           sort={sort}

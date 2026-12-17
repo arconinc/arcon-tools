@@ -11,10 +11,11 @@ export type CustomerGridPrefs = {
   search: string
   status: '' | 'Active' | 'Prospective' | 'Former'
   tags: string[]
+  reps: string[]
   sort: { key: CustomerSortKey; direction: 'asc' | 'desc' }
 }
 
-export const DEFAULT_CUSTOMER_PREFS: CustomerGridPrefs = { search: '', status: 'Active', tags: [], sort: { key: 'name', direction: 'asc' } }
+export const DEFAULT_CUSTOMER_PREFS: CustomerGridPrefs = { search: '', status: 'Active', tags: [], reps: [], sort: { key: 'name', direction: 'asc' } }
 
 export function parseCustomerPrefs(raw: string | null): CustomerGridPrefs {
   let p: any
@@ -26,6 +27,7 @@ export function parseCustomerPrefs(raw: string | null): CustomerGridPrefs {
     // '' (All) is a valid saved choice; only a missing/invalid value falls back to Active.
     status: ['', 'Active', 'Prospective', 'Former'].includes(p.status) ? p.status : 'Active',
     tags: Array.isArray(p.tags) ? p.tags.filter((t: unknown): t is string => typeof t === 'string') : [],
+    reps: Array.isArray(p.reps) ? p.reps.filter((r: unknown): r is string => typeof r === 'string') : [],
     sort: typeof k === 'string' && k in CUSTOMER_SORTS
       ? { key: k as CustomerSortKey, direction: p.sort.direction === 'desc' ? 'desc' : 'asc' }
       : DEFAULT_CUSTOMER_PREFS.sort,

@@ -6,7 +6,7 @@ import { stripReadOnly } from '@/lib/api/sanitize'
 import { parseCustomerSort } from '@/lib/crm/customer-grid-prefs'
 import { isUserCrmAttachmentUrl } from '@/lib/crm/attachments'
 
-// GET /api/marketing/customers?search=&status=&assigned_to=&tag_id=&page=1&limit=50
+// GET /api/marketing/customers?search=&status=&assigned_to=id,id&tag_id=&page=1&limit=50
 export async function GET(req: NextRequest) {
   const appUser = await requireUser()
   if (!appUser) return unauthorized()
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const search = searchParams.get('search')?.trim()
   const status = searchParams.get('status')
-  const assignedTo = searchParams.get('assigned_to')
+  const assignedTo = (searchParams.get('assigned_to') ?? '').split(',').filter(Boolean)
   const tagIds = (searchParams.get('tag_id') ?? '').split(',').filter(Boolean)
   const hasTags = searchParams.get('has_tags') === 'true'
   const sort = parseCustomerSort(searchParams.get('sort'), searchParams.get('dir'))
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   const applyFilters = (q: any) => {
     if (search) q = q.ilike('name', `%${search}%`)
     if (status) q = q.eq('client_status', status)
-    if (assignedTo) q = q.eq('assigned_to', assignedTo)
+    if (assignedTo.length > 0) q = q.in('assigned_to', assignedTo)
     if (tagFilterIds) q = q.in('id', tagFilterIds)
     return q
   }
