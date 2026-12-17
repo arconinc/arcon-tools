@@ -215,6 +215,7 @@ export default function CustomersPage() {
       key: 'owner',
       header: 'Owner',
       render: (c) => <span className="text-slate-600">{c.assigned_user_name ?? '—'}</span>,
+      sortValue: () => null,
       className: 'hidden lg:table-cell',
     },
     {

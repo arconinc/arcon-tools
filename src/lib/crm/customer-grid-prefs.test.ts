@@ -6,6 +6,9 @@ describe('customer grid prefs', () => {
     expect(parseCustomerPrefs(null)).toEqual(DEFAULT_CUSTOMER_PREFS)
     expect(parseCustomerSort('bogus', 'desc')).toMatchObject({ column: 'name', dir: 'desc' })
   })
+  it('sorts by owner name', () => {
+    expect(parseCustomerSort('owner', 'asc')).toMatchObject({ column: 'owner(display_name)', dir: 'asc' })
+  })
   it('drops bad reps values', () => {
     expect(parseCustomerPrefs('{"reps":"x"}').reps).toEqual([])
     expect(parseCustomerPrefs('{"reps":["a",1]}').reps).toEqual(['a'])

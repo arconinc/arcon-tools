@@ -1,5 +1,5 @@
 // Customers grid: server-side sort keys and the per-user saved filters/sort.
-export const CUSTOMER_SORTS = { name: 'name', status: 'client_status', phone: 'phone', updated: 'updated_at' } as const
+export const CUSTOMER_SORTS = { name: 'name', status: 'client_status', phone: 'phone', updated: 'updated_at', owner: 'owner(display_name)' } as const
 export type CustomerSortKey = keyof typeof CUSTOMER_SORTS
 
 export function parseCustomerSort(sort: string | null, dir: string | null) {

@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
     applyFilters(
       adminClient
         .from('crm_customers')
-        .select('id, name, client_status, phone, website, assigned_to, logo_url, created_at, updated_at')
+        .select('id, name, client_status, phone, website, assigned_to, logo_url, created_at, updated_at, owner:users!assigned_to(display_name)')
         .is('deleted_at', null)
         .order(sort.column, { ascending: sort.dir === 'asc', nullsFirst: false })
         .order('name') // stable tiebreak
@@ -64,24 +64,15 @@ export async function GET(req: NextRequest) {
   const data = dataRes.data
 
   const rows = (data as any[]) ?? []
-  const userIds = [...new Set(rows.map((c: any) => c.assigned_to).filter(Boolean))]
   const custIds = rows.map((c: any) => c.id)
 
-  const [usersRes, entityTagsRes] = await Promise.all([
-    userIds.length > 0
-      ? adminClient.from('users').select('id, display_name').in('id', userIds)
-      : Promise.resolve({ data: [] }),
-    custIds.length > 0
-      ? adminClient
-          .from('crm_entity_tags')
-          .select('entity_id, crm_tags(id, name, color)')
-          .eq('entity_type', 'customer')
-          .in('entity_id', custIds)
-      : Promise.resolve({ data: [] }),
-  ])
-
-  const usersMap: Record<string, string> = {}
-  for (const u of usersRes.data ?? []) usersMap[u.id] = u.display_name
+  const entityTagsRes = custIds.length > 0
+    ? await adminClient
+        .from('crm_entity_tags')
+        .select('entity_id, crm_tags(id, name, color)')
+        .eq('entity_type', 'customer')
+        .in('entity_id', custIds)
+    : { data: [] }
 
   const tagsMap: Record<string, any[]> = {}
   for (const row of entityTagsRes.data ?? []) {
@@ -91,9 +82,9 @@ export async function GET(req: NextRequest) {
     if (tag) tagsMap[eid].push(tag)
   }
 
-  const enriched = rows.map((c: any) => ({
+  const enriched = rows.map(({ owner, ...c }: any) => ({
     ...c,
-    assigned_user_name: c.assigned_to ? (usersMap[c.assigned_to] ?? null) : null,
+    assigned_user_name: owner?.display_name ?? null,
     tags: tagsMap[c.id] ?? [],
   }))
 
